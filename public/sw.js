@@ -1,11 +1,11 @@
 // Conservative offline support: ONLY intercept top-level page navigations.
 // Next.js chunks, RSC payloads, API calls and images go straight to the network
 // so the SW can never serve a stale build or break requests.
-const CACHE = "recipebox-v2";
+const CACHE = "recipebox-v3";
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(["/", "/shopping"]).catch(() => {}))
+    caches.open(CACHE).then((c) => c.addAll(["/", "/recipes", "/plan", "/shopping"]).catch(() => {}))
   );
   self.skipWaiting();
 });

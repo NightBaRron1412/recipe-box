@@ -3,16 +3,13 @@ import { Icon } from "./Icon";
 
 export default function NotFound() {
   return (
-    <div className="container">
-      <div className="notfound">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.svg" alt="" width={72} height={72} className="brand-logo" />
-        <h1>الصفحة غير موجودة</h1>
-        <p>ربما حُذفت هذه الوصفة أو أن الرابط غير صحيح.</p>
-        <Link href="/" className="btn-primary">
-          <Icon name="back" size={17} /> العودة إلى كل الوصفات
-        </Link>
-      </div>
+    <div className="page notfound">
+      <Icon name="book" size={44} />
+      <h1>الصفحة غير موجودة</h1>
+      <p className="muted">ربما حُذفت هذه الوصفة، أو أن الرابط غير صحيح.</p>
+      <Link href="/recipes" className="btn btn-primary">
+        كل الوصفات
+      </Link>
     </div>
   );
 }

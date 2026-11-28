@@ -41,11 +41,11 @@ const DUALS: [RegExp, string][] = [
 const UNIT =
   /^(?:كوب|كوباية|كوبايه|كأس|كاسة|كاسه|ملعقة|ملعقه|ملعقتان|حبة|حبه|فص|فصوص|علبة|علبه|ثمرة|ثمره|رأس|راس|شريحة|شريحه|قطعة|قطعه|كيلو|كيلوغرام|كيلوجرام|غرام|جرام|لتر|رشة|رشه|حزمة|حزمه|ظرف|علبتان)\s+/;
 
-function toLatin(s: string): string {
+export function toLatin(s: string): string {
   return s.replace(/[٠-٩٫]/g, (d) => AR_DIGITS[d] || d);
 }
 
-function fmt(n: number): string {
+export function fmt(n: number): string {
   const r = Math.round(n * 100) / 100;
   if (Math.abs(r - Math.round(r)) < 0.02) return String(Math.round(r));
   const intPart = Math.floor(r);
@@ -220,6 +220,15 @@ export function scaleInstruction(text: string, factor: number): string {
       return `${prefix}${renderClitic(clitic)}${fmt(factor)} ${unit} ${feminine ? "إضافية" : "إضافي"}`;
     }
   );
+}
+
+/** Show a stored decimal amount as a kitchen fraction: "0.5 كوب" → "½ كوب". */
+export function prettyQuantity(text: string): string {
+  const m = toLatin(text).match(/^(\d+(?:\.\d+)?)(\s*[-–]\s*(\d+(?:\.\d+)?))?(?=\s|$)/);
+  if (!m || (!m[1].includes(".") && !(m[3] || "").includes("."))) return text;
+  const lo = fmt(parseFloat(m[1]));
+  const hi = m[3] ? "-" + fmt(parseFloat(m[3])) : "";
+  return lo + hi + toLatin(text).slice(m[0].length);
 }
 
 export const SCALE_OPTIONS: { label: string; value: number }[] = [

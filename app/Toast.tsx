@@ -3,17 +3,23 @@
 import { useEffect, useState } from "react";
 
 type ToastType = "info" | "success" | "error";
+interface ToastAction {
+  label: string;
+  run: () => void;
+}
 interface ToastItem {
   id: number;
   message: string;
   type: ToastType;
+  action?: ToastAction;
 }
 
 let counter = 0;
 
-export function toast(message: string, type: ToastType = "info") {
+/** Show a short message. Pass an action (e.g. Undo) to make it actionable. */
+export function toast(message: string, type: ToastType = "info", action?: ToastAction) {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent("app-toast", { detail: { message, type } }));
+  window.dispatchEvent(new CustomEvent("app-toast", { detail: { message, type, action } }));
 }
 
 export function ToastHost() {
@@ -21,20 +27,31 @@ export function ToastHost() {
 
   useEffect(() => {
     const handler = (e: Event) => {
-      const { message, type } = (e as CustomEvent).detail as { message: string; type: ToastType };
+      const d = (e as CustomEvent).detail as Omit<ToastItem, "id">;
       const id = ++counter;
-      setItems((x) => [...x, { id, message, type }]);
-      setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 3200);
+      // One toast at a time keeps the bottom of the screen calm.
+      setItems([{ id, ...d }]);
+      setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), d.action ? 5500 : 3200);
     };
     window.addEventListener("app-toast", handler);
     return () => window.removeEventListener("app-toast", handler);
   }, []);
 
   return (
-    <div className="toast-host">
+    <div className="toast-host" aria-live="polite">
       {items.map((t) => (
-        <div key={t.id} className={`toast ${t.type}`} role="status">
-          {t.message}
+        <div key={t.id} className={`toast ${t.type}`} role={t.type === "error" ? "alert" : "status"}>
+          <span>{t.message}</span>
+          {t.action && (
+            <button
+              onClick={() => {
+                t.action!.run();
+                setItems([]);
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>

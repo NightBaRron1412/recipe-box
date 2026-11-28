@@ -1,728 +1,624 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import type { Nutrition, Recipe } from "@/lib/types";
-import { getEditKey, hasEditKey, addToShopping } from "@/lib/client";
-import { CartLink } from "@/app/CartLink";
-import { HeaderMenu } from "@/app/HeaderMenu";
-import { scaleIngredient, scaleInstruction, SCALE_OPTIONS } from "@/lib/scale";
 import { Icon } from "@/app/Icon";
 import { toast } from "@/app/Toast";
+import { Photo, RecipeCard, Sheet, Stepper } from "@/app/ui";
+import { PlanSheet } from "@/app/PlanSheet";
+import { scaleIngredient, scaleInstruction, SCALE_OPTIONS } from "@/lib/scale";
+import { servingsNumber } from "@/lib/ingredients";
+import { IngredientText, StepText } from "./parts";
+import { addToShopping, ownerFetch, update, useIsOwner, useStore } from "@/lib/store";
+import { ING, PLATFORM_LABEL, SERVINGS, timeLabel, titleOf, type RecipeLite } from "@/lib/recipe-meta";
 
-const PLATFORM_LABEL: Record<string, string> = {
-  instagram: "انستغرام",
-  facebook: "فيسبوك",
-  tiktok: "تيك توك",
-  youtube: "يوتيوب",
-  video: "الفيديو",
-  other: "المصدر",
-};
-
-function nutritionValue(value: number | null | undefined, scale: number, unit = "") {
-  if (value == null) return "—";
-  const scaled = value * scale;
-  const rounded = unit ? Math.round(scaled * 10) / 10 : Math.round(scaled);
-  return `${rounded}${unit}`;
-}
-
-export default function RecipeView({
-  recipe,
-  related = [],
-}: {
-  recipe: Recipe;
-  related?: Recipe[];
-}) {
+export default function RecipeView({ recipe, related }: { recipe: Recipe; related: RecipeLite[] }) {
   const router = useRouter();
+  const owner = useIsOwner();
+  const [history] = useStore("history");
   const [r, setR] = useState<Recipe>(recipe);
-  const [editing, setEditing] = useState(false);
-  const [canEdit, setCanEdit] = useState(false);
-  const [checked, setCheckedState] = useState<number[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [added, setAdded] = useState(false);
-  const [scale, setScale] = useState(1);
-  const [notes, setNotes] = useState(recipe.notes || "");
-  const [notesSaved, setNotesSaved] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const base = servingsNumber(r.servings);
+  const [target, setTarget] = useState<number>(base ?? 1);
+  const [factorChoice, setFactorChoice] = useState(1);
+  const factor = base ? target / base : factorChoice;
+  const [tab, setTab] = useState<"ing" | "steps">("ing");
+  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [planOpen, setPlanOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  // Cook mode starts fresh (all unchecked) every visit.
+  useEffect(() => setR((c) => ({ ...recipe, notes: c.notes })), [recipe]);
+
+  // Private notes load only for the owner.
   useEffect(() => {
-    setCheckedState([]);
-  }, [recipe.id]);
+    if (!owner) return;
+    ownerFetch(`/api/recipes/${recipe.id}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => d && setR((c) => ({ ...c, notes: d.notes ?? "" })))
+      .catch(() => {});
+  }, [owner, recipe.id]);
 
-  // Reflect the unlock state live (no reload) + load private notes when unlocked.
-  useEffect(() => {
-    const sync = () => {
-      const editable = hasEditKey();
-      setCanEdit(editable);
-      if (editable) {
-        fetch(`/api/recipes/${recipe.id}`, { headers: { "x-edit-key": getEditKey() } })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((d) => {
-            if (d && typeof d.notes === "string") {
-              setNotes(d.notes);
-              setR((c) => ({ ...c, notes: d.notes }));
-            }
-          })
-          .catch(() => {});
-      }
-    };
-    sync();
-    window.addEventListener("editkey-changed", sync);
-    return () => window.removeEventListener("editkey-changed", sync);
-  }, [recipe.id]);
+  const ingredients = r.ingredients || [];
+  const steps = r.steps || [];
+  const sections = r.ingredient_sections?.length ? r.ingredient_sections : [{ title: "", items: ingredients }];
+  const hasSource = /^https?:/.test(r.source_url || "");
+  const timesCooked = history.filter((h) => h.recipeId === r.id).length;
+  const title = titleOf(r);
 
-  // Keep in sync when the server re-renders (e.g. after retry via router.refresh).
-  useEffect(() => {
-    setR(recipe);
-    setNotes(recipe.notes || "");
-  }, [recipe]);
-
-  // Personal-field writer (favorite / rating / cooked / notes).
-  const patch = async (fields: Record<string, unknown>): Promise<boolean> => {
-    if (!hasEditKey()) {
-      toast("فعّل وضع التحرير أولًا (زر القفل).", "error");
+  /** Optimistic write of personal fields with rollback. */
+  const patch = async (fields: Partial<Recipe>, silent = false): Promise<boolean> => {
+    if (!owner) {
+      toast("افتح وضع التحرير من الإعدادات أولًا.", "error");
       return false;
     }
-    const prev: Record<string, unknown> = {};
-    for (const k of Object.keys(fields)) prev[k] = (r as unknown as Record<string, unknown>)[k];
+    const prev = Object.fromEntries(Object.keys(fields).map((k) => [k, r[k as keyof Recipe]]));
     setR((c) => ({ ...c, ...fields }));
-    const res = await fetch(`/api/recipes/${r.id}`, {
+    const res = await ownerFetch(`/api/recipes/${r.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", "x-edit-key": getEditKey() },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(fields),
     }).catch(() => null);
-    if (!res || !res.ok) {
-      setR((c) => ({ ...c, ...prev })); // revert optimistic change
-      toast("تعذّر الحفظ.", "error");
+    if (!res?.ok) {
+      setR((c) => ({ ...c, ...prev }));
+      toast("تعذّر الحفظ. تحقق من الاتصال.", "error");
       return false;
     }
+    if (!silent) router.refresh();
     return true;
   };
 
-  const completeNutrition = async (): Promise<Nutrition | null> => {
-    if (!hasEditKey()) {
-      toast("فعّل وضع التحرير أولًا (زر القفل).", "error");
-      return null;
-    }
-    setBusy(true);
-    const res = await fetch("/api/nutrition", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-edit-key": getEditKey() },
-      body: JSON.stringify({ id: r.id }),
-    }).catch(() => null);
-    setBusy(false);
-    if (!res?.ok) {
-      toast("تعذّر تقدير القيم الغذائية الآن.", "error");
-      return null;
-    }
-    const { nutrition } = (await res.json()) as { nutrition: Nutrition };
-    setR((current) => ({ ...current, nutrition }));
-    toast("تم إكمال القيم الغذائية الناقصة.", "success");
-    return nutrition;
-  };
+  const scaledLines = () => ingredients.map((i) => scaleIngredient(i, factor));
 
-  // Keep the screen awake while viewing a recipe (handy while cooking).
-  useEffect(() => {
-    let lock: { release: () => void } | null = null;
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<{ release: () => void }> } };
-    nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
-    return () => lock?.release?.();
-  }, []);
-
-  const toggleFavorite = () => patch({ favorite: !r.favorite });
-
-  const toggleCheck = (i: number) => {
-    setCheckedState((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]));
-  };
-
-  const platformLabel = PLATFORM_LABEL[r.platform || "other"] || "المصدر";
-  const ingredients = r.ingredients || [];
-  const steps = r.steps || [];
-  const hasSource = r.source_url && r.source_url !== "video-upload";
-
-  const copyRecipe = () => {
-    const txt = [
-      r.title,
-      "",
-      "المكونات:",
-      ...ingredients.map((x) => `- ${x}`),
-      "",
-      "الطريقة:",
-      ...steps.map((x, i) => `${i + 1}. ${x}`),
-      hasSource ? `\nالمصدر: ${r.source_url}` : "",
-    ].join("\n");
-    navigator.clipboard.writeText(txt);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
-
-  return (
-    <div className="container recipe-page">
-      <div className="recipe-topbar">
-        <Link href="/" className="icon-btn" title="كل الوصفات" aria-label="رجوع">
-          <Icon name="back" />
-        </Link>
-        <div className="topbar-actions">
-          <button
-            className={`icon-btn ${r.favorite ? "fav-on" : ""}`}
-            onClick={toggleFavorite}
-            title="المفضلة"
-            aria-label="المفضلة"
-          >
-            <Icon name={r.favorite ? "heartFilled" : "heart"} />
-          </button>
-          {canEdit && !editing && (
-            <button
-              className="icon-btn"
-              onClick={() => setEditing(true)}
-              title="تعديل الوصفة"
-              aria-label="تعديل"
-            >
-              <Icon name="edit" />
-            </button>
-          )}
-          <CartLink />
-          <HeaderMenu />
-        </div>
-      </div>
-
-      <main>
-      {editing ? (
-        <EditForm
-          r={r}
-          busy={busy}
-          onImage={() => fileRef.current?.click()}
-          onEstimateNutrition={completeNutrition}
-          onCancel={() => setEditing(false)}
-          onSave={async (patch) => {
-            setBusy(true);
-            const res = await fetch(`/api/recipes/${r.id}`, {
-              method: "PATCH",
-              headers: {
-                "content-type": "application/json",
-                "x-edit-key": getEditKey(),
-              },
-              body: JSON.stringify(patch),
-            });
-            setBusy(false);
-            if (res.ok) {
-              const { recipe: updated } = await res.json();
-              setR(updated);
-              setEditing(false);
-              router.refresh();
-              toast("تم حفظ التعديلات.", "success");
-            } else {
-              toast("فشل الحفظ — تأكد من مفتاح التحرير.", "error");
-            }
-          }}
-          onDelete={async () => {
-            if (!confirm("حذف هذه الوصفة نهائيًا؟")) return;
-            setBusy(true);
-            const res = await fetch(`/api/recipes/${r.id}`, {
-              method: "DELETE",
-              headers: { "x-edit-key": getEditKey() },
-            });
-            setBusy(false);
-            if (res.ok) {
-              toast("تم حذف الوصفة.", "success");
-              router.push("/");
-            } else toast("فشل الحذف.", "error");
-          }}
-        />
-      ) : (
-        <>
-          {r.image_url && (
-            <div className="hero-wrap">
-              <Image
-                src={r.image_url}
-                alt={r.title || "وصفة"}
-                fill
-                sizes="420px"
-                style={{ objectFit: "cover" }}
-                priority
-              />
-            </div>
-          )}
-
-          <h1 className="recipe-title">{r.title || "وصفة بدون عنوان"}</h1>
-
-          <div className="recipe-sub">
-            {r.author && <span>👤 {r.author}</span>}
-            {r.servings && <span>🍽️ {r.servings}</span>}
-            {r.time_minutes ? <span>⏱ {r.time_minutes} دقيقة</span> : null}
-            {(r.tags || []).map((t) => (
-              <Link className="chip clickable" key={t} href={`/?tag=${encodeURIComponent(t)}`}>
-                #{t}
-              </Link>
-            ))}
-            {(r.collections || []).map((c) => (
-              <Link
-                className="chip collection"
-                key={c}
-                href={`/?collection=${encodeURIComponent(c)}`}
-              >
-                <Icon name="folder" size={13} /> {c}
-              </Link>
-            ))}
-          </div>
-
-          <div className="recipe-actions no-print">
-            {ingredients.length > 0 && (
-              <button
-                className="btn-ghost"
-                onClick={() => {
-                  addToShopping(
-                    r.id,
-                    r.title || "وصفة",
-                    ingredients.map((i) => scaleIngredient(i, scale))
-                  );
-                  setAdded(true);
-                  setTimeout(() => setAdded(false), 1500);
-                }}
-              >
-                <Icon name="cart" size={17} /> {added ? "أضيفت" : "أضف للتسوق"}
-              </button>
-            )}
-            <button className="btn-ghost" onClick={copyRecipe}>
-              <Icon name={copied ? "check" : "copy"} size={17} /> {copied ? "تم النسخ" : "نسخ"}
-            </button>
-            <button className="btn-ghost" onClick={() => setTimeout(() => window.print(), 60)}>
-              <Icon name="printer" size={17} /> طباعة
-            </button>
-            {canEdit && r.status !== "ok" && hasSource && (
-              <button
-                className="btn-ghost"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  const res = await fetch("/api/web-save", {
-                    method: "POST",
-                    headers: {
-                      "content-type": "application/json",
-                      "x-edit-key": getEditKey(),
-                    },
-                    body: JSON.stringify({ url: r.source_url }),
-                  });
-                  setBusy(false);
-                  if (res.ok) {
-                    router.refresh();
-                    toast("تمت إعادة الاستخراج.", "success");
-                  } else toast("تعذّرت إعادة المحاولة.", "error");
-                }}
-              >
-                <Icon name="refresh" size={17} className={busy ? "spin" : ""} />{" "}
-                {busy ? "جاري الاستخراج..." : "إعادة الاستخراج"}
-              </button>
-            )}
-            {hasSource && (
-              <a className="btn-primary" href={r.source_url} target="_blank" rel="noopener noreferrer">
-                <Icon name="external" size={17} /> شاهد على {platformLabel}
-              </a>
-            )}
-          </div>
-
-          {r.status !== "ok" && (
-            <div className="note">
-              {r.status === "needs_review"
-                ? "⚠️ لم أتمكن من استخراج الوصفة تلقائيًا. فعّل وضع التحرير لإضافتها يدويًا، أو اضغط «إعادة الاستخراج»."
-                : "⚠️ تعذّر الوصول إلى هذا المنشور (قد يكون خاصًا أو محذوفًا). الرابط الأصلي محفوظ بالأسفل."}
-            </div>
-          )}
-
-          {(r.nutrition || canEdit) && (
-            <section className="nutrition" aria-labelledby="nutrition-title">
-              <div className="nutrition-head">
-                <div>
-                  <h2 id="nutrition-title">القيم الغذائية</h2>
-                  <p>إجمالي الوصفة{scale !== 1 ? ` × ${scale}` : ""} · تقديري</p>
-                </div>
-                {canEdit && (
-                  <button className="nutrition-edit" onClick={() => setEditing(true)}>
-                    <Icon name="edit" size={15} /> تعديل القيم
-                  </button>
-                )}
-              </div>
-              <div className="nutrition-values">
-                <div className={`nut-item ${r.nutrition?.calories == null ? "missing" : ""}`}>
-                  <b>{nutritionValue(r.nutrition?.calories, scale)}</b>
-                  <span>سعرة</span>
-                </div>
-                <div className={`nut-item ${r.nutrition?.protein_g == null ? "missing" : ""}`}>
-                  <b>{nutritionValue(r.nutrition?.protein_g, scale, "غ")}</b>
-                  <span>بروتين</span>
-                </div>
-                <div className={`nut-item ${r.nutrition?.carbs_g == null ? "missing" : ""}`}>
-                  <b>{nutritionValue(r.nutrition?.carbs_g, scale, "غ")}</b>
-                  <span>كربوهيدرات</span>
-                </div>
-                <div className={`nut-item ${r.nutrition?.fat_g == null ? "missing" : ""}`}>
-                  <b>{nutritionValue(r.nutrition?.fat_g, scale, "غ")}</b>
-                  <span>دهون</span>
-                </div>
-              </div>
-              {canEdit &&
-                (!r.nutrition ||
-                  r.nutrition.calories == null ||
-                  r.nutrition.protein_g == null ||
-                  r.nutrition.carbs_g == null ||
-                  r.nutrition.fat_g == null) && (
-                  <button className="nutrition-complete" onClick={completeNutrition} disabled={busy}>
-                    <Icon name="refresh" size={15} className={busy ? "spin" : ""} />
-                    {busy ? "جاري التقدير..." : "إكمال القيم الناقصة تلقائيًا"}
-                  </button>
-                )}
-            </section>
-          )}
-
-          {ingredients.length > 0 && (
-            <div className="section">
-              <div className="section-head">
-                <h2><Icon name="utensils" size={18} /> المكونات</h2>
-                <span className="progress">
-                  {checked.length}/{ingredients.length}
-                </span>
-              </div>
-              <div className="scaler no-print">
-                <span className="scaler-label">الكمية:</span>
-                {SCALE_OPTIONS.map((o) => (
-                  <button
-                    key={o.value}
-                    className={`scale-btn ${scale === o.value ? "active" : ""}`}
-                    onClick={() => setScale(o.value)}
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-              {r.ingredient_sections && r.ingredient_sections.length ? (
-                (() => {
-                  let gi = -1;
-                  return r.ingredient_sections.map((sec, si) => (
-                    <div key={si} className="ing-group">
-                      {sec.title && <h3 className="ing-section">{sec.title}</h3>}
-                      <ul className="ingredients">
-                        {sec.items.map((ing) => {
-                          gi++;
-                          const idx = gi;
-                          return (
-                            <li
-                              key={idx}
-                              className={checked.includes(idx) ? "done" : ""}
-                              onClick={() => toggleCheck(idx)}
-                            >
-                              <span className="tick">{checked.includes(idx) ? "✓" : ""}</span>
-                              {scaleIngredient(ing, scale)}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  ));
-                })()
-              ) : (
-                <ul className="ingredients">
-                  {ingredients.map((ing, i) => (
-                    <li
-                      key={i}
-                      className={checked.includes(i) ? "done" : ""}
-                      onClick={() => toggleCheck(i)}
-                    >
-                      <span className="tick">{checked.includes(i) ? "✓" : ""}</span>
-                      {scaleIngredient(ing, scale)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {steps.length > 0 && (
-            <div className="section">
-              <h2><Icon name="hat" size={18} /> طريقة التحضير</h2>
-              <ol className="steps">
-                {steps.map((s, i) => (
-                  <li key={i}>{scaleInstruction(s, scale)}</li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {ingredients.length === 0 && steps.length === 0 && r.caption && (
-            <div className="section">
-              <h2>📝 النص الأصلي</h2>
-              <div className="caption-raw">{r.caption}</div>
-            </div>
-          )}
-
-          <div className="section no-print">
-            <h2>ملاحظاتي وتقييمي</h2>
-            <div className="personal-row">
-              <div className="stars" title="تقييم">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    className="star-btn"
-                    onClick={() => patch({ rating: r.rating === n ? null : n })}
-                    aria-label={`${n} نجوم`}
-                  >
-                    {n <= (r.rating || 0) ? "★" : "☆"}
-                  </button>
-                ))}
-              </div>
-              <button
-                className={`chip-toggle ${r.cooked ? "active" : ""}`}
-                onClick={() => patch({ cooked: !r.cooked })}
-              >
-                <Icon name="check" size={16} /> {r.cooked ? "طبختها" : "علّمها كمطبوخة"}
-              </button>
-            </div>
-            <textarea
-              className="notes-area"
-              placeholder="ملاحظاتي وتعديلاتي على الوصفة..."
-              value={notes}
-              onChange={(e) => {
-                setNotes(e.target.value);
-                setNotesSaved(false);
-              }}
-              rows={3}
-            />
-            <button
-              className="btn-ghost"
-              onClick={async () => {
-                if (await patch({ notes })) {
-                  setNotesSaved(true);
-                  toast("تم حفظ الملاحظة.", "success");
-                }
-              }}
-            >
-              {notesSaved ? "✓ حُفظت" : "حفظ الملاحظة"}
-            </button>
-          </div>
-
-          {related.length > 0 && (
-            <div className="section no-print">
-              <h2><Icon name="utensils" size={18} /> وصفات مشابهة</h2>
-              <div className="related-grid">
-                {related.map((rec) => (
-                  <Link href={`/recipe/${rec.id}`} key={rec.id} className="related-card">
-                    <div className="related-img-wrap">
-                      {rec.image_url ? (
-                        <Image
-                          src={rec.image_url}
-                          alt={rec.title || ""}
-                          fill
-                          sizes="150px"
-                          style={{ objectFit: "cover" }}
-                        />
-                      ) : (
-                        <div className="related-ph"><Icon name="hat" size={28} /></div>
-                      )}
-                    </div>
-                    <span>{rec.title || "وصفة"}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
-      )}
-      </main>
-
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={async (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          setBusy(true);
-          const fd = new FormData();
-          fd.append("file", file);
-          const res = await fetch(`/api/recipes/${r.id}/image`, {
-            method: "POST",
-            headers: { "x-edit-key": getEditKey() },
-            body: fd,
-          });
-          setBusy(false);
-          if (res.ok) {
-            const { image_url } = await res.json();
-            setR((cur) => ({ ...cur, image_url }));
-            router.refresh();
-            toast("تم تحديث الصورة.", "success");
-          } else toast("فشل رفع الصورة.", "error");
-        }}
-      />
-    </div>
-  );
-}
-
-function EditForm({
-  r,
-  busy,
-  onSave,
-  onCancel,
-  onDelete,
-  onImage,
-  onEstimateNutrition,
-}: {
-  r: Recipe;
-  busy: boolean;
-  onSave: (patch: Record<string, unknown>) => void;
-  onCancel: () => void;
-  onDelete: () => void;
-  onImage: () => void;
-  onEstimateNutrition: () => Promise<Nutrition | null>;
-}) {
-  const [title, setTitle] = useState(r.title || "");
-  const [author, setAuthor] = useState(r.author || "");
-  const [servings, setServings] = useState(r.servings || "");
-  const [time, setTime] = useState(r.time_minutes ? String(r.time_minutes) : "");
-  const [tags, setTags] = useState((r.tags || []).join("، "));
-  const [collections, setCollections] = useState((r.collections || []).join("، "));
-  const [ingredients, setIngredients] = useState((r.ingredients || []).join("\n"));
-  const [steps, setSteps] = useState((r.steps || []).join("\n"));
-  const [calories, setCalories] = useState(r.nutrition?.calories?.toString() || "");
-  const [protein, setProtein] = useState(r.nutrition?.protein_g?.toString() || "");
-  const [carbs, setCarbs] = useState(r.nutrition?.carbs_g?.toString() || "");
-  const [fat, setFat] = useState(r.nutrition?.fat_g?.toString() || "");
-
-  const toNumber = (value: string) => (value.trim() === "" ? null : Number(value));
-  const save = () => {
-    const nutrition = {
-      calories: toNumber(calories),
-      protein_g: toNumber(protein),
-      carbs_g: toNumber(carbs),
-      fat_g: toNumber(fat),
-    };
-    onSave({
-      title,
-      author,
-      servings,
-      time_minutes: time ? Number(time) : null,
-      tags: tags.split(/[،,\n]/).map((s) => s.trim()).filter(Boolean),
-      collections: collections.split(/[،,\n]/).map((s) => s.trim()).filter(Boolean),
-      ingredients: ingredients.split("\n").map((s) => s.trim()).filter(Boolean),
-      steps: steps.split("\n").map((s) => s.trim()).filter(Boolean),
-      nutrition: Object.values(nutrition).every((value) => value == null) ? null : nutrition,
-      status: "ok",
+  const addAllToShopping = () => {
+    const added = addToShopping(r.id, title, scaledLines());
+    toast(`أضيف ${ING(added.length)} لقائمة التسوق`, "success", {
+      label: "تراجع",
+      run: () => update("shopping", (cur) => cur.filter((e) => !added.some((a) => a.id === e.id))),
     });
   };
 
-  const estimateNutrition = async () => {
-    const nutrition = await onEstimateNutrition();
-    if (!nutrition) return;
-    setCalories(nutrition.calories?.toString() || "");
-    setProtein(nutrition.protein_g?.toString() || "");
-    setCarbs(nutrition.carbs_g?.toString() || "");
-    setFat(nutrition.fat_g?.toString() || "");
+  const toggleCheck = (i: number) =>
+    setChecked((cur) => {
+      const n = new Set(cur);
+      if (n.has(i)) n.delete(i);
+      else n.add(i);
+      return n;
+    });
+
+  const back = () => {
+    if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) router.back();
+    else router.push("/recipes");
   };
 
+  const share = async () => {
+    setMoreOpen(false);
+    const url = window.location.href;
+    if (navigator.share) {
+      await navigator.share({ title, url }).catch(() => {});
+    } else {
+      await navigator.clipboard.writeText(url);
+      toast("نُسخ الرابط");
+    }
+  };
+
+  const copyText = async () => {
+    setMoreOpen(false);
+    const txt = [
+      title, "", "المكونات:", ...scaledLines().map((x) => `• ${x}`), "", "الطريقة:",
+      ...steps.map((x, i) => `${i + 1}. ${scaleInstruction(x, factor)}`),
+      hasSource ? `\nالمصدر: ${r.source_url}` : "",
+    ].join("\n");
+    await navigator.clipboard.writeText(txt);
+    toast("نُسخت الوصفة");
+  };
+
+  const reextract = async () => {
+    setMoreOpen(false);
+    setBusy("reextract");
+    toast("جارٍ إعادة الاستخراج… قد يستغرق دقيقة");
+    const res = await ownerFetch("/api/web-save", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: r.source_url }),
+    }).catch(() => null);
+    setBusy(null);
+    if (res?.ok) {
+      router.refresh();
+      toast("تمت إعادة الاستخراج", "success");
+    } else toast("تعذّرت إعادة الاستخراج", "error");
+  };
+
+  const duplicate = async () => {
+    setMoreOpen(false);
+    setBusy("dup");
+    const res = await ownerFetch("/api/recipes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: `${title} (نسختي)`,
+        author: r.author, servings: r.servings, time_minutes: r.time_minutes, tags: r.tags,
+        ingredients: r.ingredients, steps: r.steps, nutrition: r.nutrition, image_url: r.image_url,
+        source_url: hasSource ? r.source_url : null, copy_of: r.id,
+      }),
+    }).catch(() => null);
+    setBusy(null);
+    const j = res?.ok ? await res.json() : null;
+    if (j?.id) router.push(`/recipe/${j.id}/edit`);
+    else toast("تعذّر إنشاء النسخة", "error");
+  };
+
+  const remove = async () => {
+    setBusy("delete");
+    const res = await ownerFetch(`/api/recipes/${r.id}`, { method: "DELETE" }).catch(() => null);
+    setBusy(null);
+    setConfirmDelete(false);
+    if (res?.ok) {
+      toast("حُذفت الوصفة");
+      router.push("/recipes");
+      router.refresh();
+    } else toast("تعذّر الحذف", "error");
+  };
+
+  const estimate = async () => {
+    setBusy("nutrition");
+    const res = await ownerFetch("/api/nutrition", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: r.id }),
+    }).catch(() => null);
+    setBusy(null);
+    if (!res?.ok) return toast("تعذّر التقدير الآن", "error");
+    const { nutrition } = (await res.json()) as { nutrition: Nutrition };
+    setR((c) => ({ ...c, nutrition }));
+    toast("قُدّرت القيم الناقصة (تقديرية)", "success");
+  };
+
+  const cookHref = `/recipe/${r.id}/cook${factor !== 1 ? `?f=${Math.round(factor * 1000) / 1000}` : ""}`;
+
   return (
-    <div className="edit-form">
-      <div className="edit-photo">
-        <div className="edit-photo-preview">
-          {r.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={r.image_url} alt={`صورة ${r.title || "الوصفة"}`} className="recipe-hero" />
-          ) : (
-            <div className="recipe-hero placeholder-hero">🍲</div>
-          )}
-        </div>
-        <button type="button" className="photo-change-button" onClick={onImage} disabled={busy}>
-          <span className="photo-change-icon"><Icon name="camera" size={20} /></span>
-          <span>
-            <strong>{r.image_url ? "استبدال صورة الوصفة" : "إضافة صورة للوصفة"}</strong>
-            <small>اختر صورة JPG أو PNG أو WebP حتى 10 ميجابايت</small>
-          </span>
-        </button>
-      </div>
-
-      <label>العنوان</label>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} />
-
-      <div className="edit-row">
-        <div>
-          <label>الطاهي / المصدر</label>
-          <input value={author} onChange={(e) => setAuthor(e.target.value)} />
-        </div>
-        <div>
-          <label>الحصص</label>
-          <input value={servings} onChange={(e) => setServings(e.target.value)} />
-        </div>
-        <div>
-          <label>الوقت (دقيقة)</label>
-          <input
-            type="number"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <fieldset className="nutrition-editor">
-        <div className="nutrition-editor-head">
-          <div>
-            <legend>القيم الغذائية</legend>
-            <p>إجمالي الوصفة كاملة، وليست للحصة الواحدة.</p>
+    <article className="recipe">
+      <div className="page recipe-layout" style={{ paddingInline: 0 }}>
+        <div className={`recipe-hero ${r.image_url ? "" : "empty"}`}>
+          <div className="recipe-top">
+            <button className="icon-btn solid" onClick={back} aria-label="رجوع">
+              <Icon name="back" size={22} />
+            </button>
+            <div className="group">
+              <button
+                className={`icon-btn solid ${r.favorite ? "on" : ""}`}
+                onClick={() => patch({ favorite: !r.favorite }, true)}
+                aria-pressed={r.favorite}
+                aria-label={r.favorite ? "إزالة من المفضلة" : "أضف للمفضلة"}
+              >
+                <Icon name={r.favorite ? "heartFilled" : "heart"} size={21} />
+              </button>
+              <button className="icon-btn solid" onClick={() => setMoreOpen(true)} aria-label="خيارات أخرى">
+                <Icon name="more" size={22} />
+              </button>
+            </div>
           </div>
-          <button type="button" className="btn-ghost" onClick={estimateNutrition} disabled={busy}>
-            <Icon name="refresh" size={15} className={busy ? "spin" : ""} />
-            {busy ? "جاري التقدير..." : "إكمال الناقص تلقائيًا"}
-          </button>
+          {r.image_url && <Photo src={r.image_url} alt={title} priority />}
         </div>
-        <div className="macro-grid">
-          <label htmlFor="nutrition-calories">
-            السعرات
-            <input id="nutrition-calories" type="number" min="0" step="1" value={calories} onChange={(e) => setCalories(e.target.value)} />
-          </label>
-          <label htmlFor="nutrition-protein">
-            البروتين (غ)
-            <input id="nutrition-protein" type="number" min="0" step="0.1" value={protein} onChange={(e) => setProtein(e.target.value)} />
-          </label>
-          <label htmlFor="nutrition-carbs">
-            الكربوهيدرات (غ)
-            <input id="nutrition-carbs" type="number" min="0" step="0.1" value={carbs} onChange={(e) => setCarbs(e.target.value)} />
-          </label>
-          <label htmlFor="nutrition-fat">
-            الدهون (غ)
-            <input id="nutrition-fat" type="number" min="0" step="0.1" value={fat} onChange={(e) => setFat(e.target.value)} />
-          </label>
+
+        <div style={{ paddingInline: "var(--page-pad)", minWidth: 0 }}>
+          <header className="recipe-head">
+            <h1 className="recipe-title">{title}</h1>
+            <p className="recipe-source">
+              {r.author && <span>{r.author}</span>}
+              {r.author && hasSource && <span aria-hidden>·</span>}
+              {hasSource && (
+                <a href={r.source_url} target="_blank" rel="noopener noreferrer">
+                  {PLATFORM_LABEL[r.platform || "other"] || "المصدر"}
+                </a>
+              )}
+              {timesCooked > 0 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>طبختها {timesCooked === 1 ? "مرة" : timesCooked === 2 ? "مرتين" : `${timesCooked} مرات`}</span>
+                </>
+              )}
+            </p>
+          </header>
+
+          <div className="facts num">
+            <div className="fact">
+              <b>{timeLabel(r.time_minutes) ?? "—"}</b>
+              <span>الوقت</span>
+            </div>
+            <div className="fact">
+              <b>{base ? target : r.servings || "—"}</b>
+              <span>حصص</span>
+            </div>
+            <div className="fact">
+              <b>{perServing(r.nutrition?.calories, base) ?? "—"}</b>
+              <span>{base ? "سعرة/حصة" : "سعرة"}</span>
+            </div>
+          </div>
+
+          {r.status !== "ok" && (
+            <div className="banner" role="status">
+              <Icon name="alert" size={18} />
+              <div>
+                {r.status === "needs_review"
+                  ? "لم يُستخرج كل شيء تلقائيًا. راجع الوصفة أو أعد الاستخراج."
+                  : "تعذّر الوصول إلى المنشور الأصلي (قد يكون خاصًا أو محذوفًا)."}
+                {owner && (
+                  <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                    <Link href={`/recipe/${r.id}/edit`} className="btn btn-secondary btn-sm">
+                      تعديل يدوي
+                    </Link>
+                    {hasSource && (
+                      <button className="btn btn-ghost btn-sm" onClick={reextract} disabled={busy === "reextract"}>
+                        <Icon name="refresh" size={16} className={busy === "reextract" ? "spin" : ""} /> إعادة الاستخراج
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="recipe-cta">
+            {steps.length > 0 && (
+              <Link href={cookHref} className="btn btn-primary btn-lg">
+                <Icon name="play" size={16} /> ابدأ الطبخ
+              </Link>
+            )}
+            <button className="btn btn-secondary btn-lg" onClick={() => setPlanOpen(true)} aria-label="أضف لخطة الأسبوع">
+              <Icon name="calendar" size={20} />
+              <span className="hide-sm">للخطة</span>
+            </button>
+            {ingredients.length > 0 && (
+              <button className="btn btn-secondary btn-lg" onClick={addAllToShopping} aria-label="أضف المكونات لقائمة التسوق">
+                <Icon name="basket" size={20} />
+                <span className="hide-sm">للتسوق</span>
+              </button>
+            )}
+          </div>
+
+          {ingredients.length > 0 && steps.length > 0 && (
+            <div className="tabs" role="tablist" aria-label="أقسام الوصفة">
+              <div className="seg block">
+                <button role="tab" aria-selected={tab === "ing"} aria-controls="ing-panel" onClick={() => setTab("ing")}>
+                  المكونات <span className="num">({ingredients.length})</span>
+                </button>
+                <button role="tab" aria-selected={tab === "steps"} aria-controls="steps-panel" onClick={() => setTab("steps")}>
+                  الخطوات <span className="num">({steps.length})</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {ingredients.length > 0 && (
+            <section className="block" id="ing-panel" role={steps.length > 0 ? "tabpanel" : undefined} hidden={tab !== "ing" && steps.length > 0} aria-labelledby="ing-h">
+              <div className="block-head">
+                <h2 className="block-title" id="ing-h">
+                  المكونات
+                </h2>
+                {base ? (
+                  <Stepper
+                    label="عدد الحصص"
+                    value={target}
+                    onChange={setTarget}
+                    format={SERVINGS}
+                  />
+                ) : (
+                  <div className="seg" role="group" aria-label="مضاعفة الكمية">
+                    {SCALE_OPTIONS.map((o) => (
+                      <button key={o.value} aria-pressed={factorChoice === o.value} onClick={() => setFactorChoice(o.value)}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {(() => {
+                let gi = -1;
+                return sections.map((sec, si) => (
+                  <div key={si} className="ing-group">
+                    {sec.title && <h3 className="ing-section">{sec.title}</h3>}
+                    <ul className="checklist">
+                      {sec.items.map((line) => {
+                        gi++;
+                        const i = gi;
+                        return (
+                          <li key={i}>
+                            <button className="check" role="checkbox" aria-checked={checked.has(i)} onClick={() => toggleCheck(i)}>
+                              <span className="check-box">
+                                <Icon name="check" size={14} />
+                              </span>
+                              <span className="check-text">
+                                <IngredientText line={scaleIngredient(line, factor)} />
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ));
+              })()}
+            </section>
+          )}
+
+          {steps.length > 0 && (
+            <section className="block" id="steps-panel" role={ingredients.length > 0 ? "tabpanel" : undefined} hidden={tab !== "steps" && ingredients.length > 0} aria-labelledby="steps-h">
+              <div className="block-head">
+                <h2 className="block-title" id="steps-h">
+                  الطريقة
+                </h2>
+              </div>
+              <ol className="steps">
+                {steps.map((s, i) => (
+                  <li key={i}>
+                    <StepText text={scaleInstruction(s, factor)} recipeId={r.id} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {ingredients.length === 0 && steps.length === 0 && r.caption && (
+            <section className="block">
+              <h2 className="block-title">النص الأصلي</h2>
+              <p className="caption-raw" style={{ marginTop: 8 }}>
+                {r.caption}
+              </p>
+            </section>
+          )}
+
+          <NutritionBlock r={r} base={base} factor={factor} owner={owner} busy={busy === "nutrition"} onEstimate={estimate} />
+
+          {owner && <PersonalBlock r={r} timesCooked={timesCooked} patch={patch} />}
+
+          {(r.caption && (ingredients.length > 0 || steps.length > 0)) || (r.tags || []).length ? (
+            <div className="block no-print">
+              {(r.tags || []).length > 0 && (
+                <div className="chips wrap" style={{ marginBottom: 16 }}>
+                  {r.tags.map((t) => (
+                    <Link key={t} href={`/recipes?tag=${encodeURIComponent(t)}`} className="chip">
+                      {t}
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {r.caption && (ingredients.length > 0 || steps.length > 0) && (
+                <details className="disclose">
+                  <summary>
+                    النص الأصلي من المصدر <Icon name="chevronLeft" size={18} />
+                  </summary>
+                  <p className="caption-raw">{r.caption}</p>
+                </details>
+              )}
+            </div>
+          ) : null}
         </div>
-      </fieldset>
+      </div>
 
-      <label>الوسوم (افصل بفاصلة)</label>
-      <input value={tags} onChange={(e) => setTags(e.target.value)} />
+      {related.length > 0 && (
+        <section className="page section no-print" aria-labelledby="rel-h">
+          <div className="section-head">
+            <h2 className="section-title" id="rel-h">
+              قد يعجبك أيضًا
+            </h2>
+          </div>
+          <div className="rail">
+            {related.map((x) => (
+              <RecipeCard key={x.id} r={x} />
+            ))}
+          </div>
+        </section>
+      )}
 
-      <label>المجموعات (عشاء، حلويات، رمضان...)</label>
-      <input value={collections} onChange={(e) => setCollections(e.target.value)} />
-
-      <label>المكونات (سطر لكل مكوّن)</label>
-      <textarea
-        rows={8}
-        value={ingredients}
-        onChange={(e) => setIngredients(e.target.value)}
+      <PlanSheet
+        open={planOpen}
+        onClose={() => setPlanOpen(false)}
+        recipeId={r.id}
+        recipeTitle={title}
+        servings={base ? target : null}
       />
 
-      <label>الخطوات (سطر لكل خطوة)</label>
-      <textarea rows={10} value={steps} onChange={(e) => setSteps(e.target.value)} />
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={title}>
+        <div className="menu-list" style={{ marginInline: -20 }}>
+          {owner && (
+            <Link href={`/recipe/${r.id}/edit`} className="menu-item">
+              <Icon name="edit" size={20} /> تعديل الوصفة
+            </Link>
+          )}
+          {owner && (
+            <button className="menu-item" onClick={duplicate} disabled={busy === "dup"}>
+              <Icon name="copy" size={20} /> نسخة خاصة للتعديل
+            </button>
+          )}
+          <button className="menu-item" onClick={share}>
+            <Icon name="share" size={20} /> مشاركة الرابط
+          </button>
+          <button className="menu-item" onClick={copyText}>
+            <Icon name="text" size={20} /> نسخ الوصفة كنص
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              setMoreOpen(false);
+              setTimeout(() => window.print(), 250);
+            }}
+          >
+            <Icon name="printer" size={20} /> طباعة
+          </button>
+          {hasSource && (
+            <a className="menu-item" href={r.source_url} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={20} /> فتح المصدر الأصلي
+            </a>
+          )}
+          {owner && hasSource && (
+            <button className="menu-item" onClick={reextract}>
+              <Icon name="refresh" size={20} /> إعادة الاستخراج من المصدر
+            </button>
+          )}
+          {owner && (
+            <button
+              className="menu-item danger"
+              onClick={() => {
+                setMoreOpen(false);
+                setConfirmDelete(true);
+              }}
+            >
+              <Icon name="trash" size={20} /> حذف الوصفة
+            </button>
+          )}
+        </div>
+      </Sheet>
 
-      <div className="edit-actions">
-        <button className="btn-primary" onClick={save} disabled={busy}>
-          <Icon name={busy ? "refresh" : "check"} size={17} className={busy ? "spin" : ""} />{" "}
-          {busy ? "جاري الحفظ..." : "حفظ"}
+      <Sheet
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title="حذف الوصفة؟"
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
+              إلغاء
+            </button>
+            <button className="btn btn-danger" onClick={remove} disabled={busy === "delete"}>
+              {busy === "delete" ? "جارٍ الحذف…" : "حذف نهائيًا"}
+            </button>
+          </>
+        }
+      >
+        <p className="muted">ستُحذف «{title}» وصورتها نهائيًا، ولا يمكن التراجع.</p>
+      </Sheet>
+    </article>
+  );
+}
+
+function perServing(total: number | null | undefined, base: number | null): number | null {
+  if (!total) return null;
+  return base ? Math.round(total / base) : Math.round(total);
+}
+
+function NutritionBlock({
+  r, base, factor, owner, busy, onEstimate,
+}: {
+  r: Recipe; base: number | null; factor: number; owner: boolean; busy: boolean; onEstimate: () => void;
+}) {
+  const [mode, setMode] = useState<"serving" | "total">(base ? "serving" : "total");
+  const n = r.nutrition;
+  const anyMissing = !n || n.calories == null || n.protein_g == null || n.carbs_g == null || n.fat_g == null;
+  if (!n && !owner) return null;
+  const div = mode === "serving" && base ? base : 1 / factor;
+  const val = (v: number | null | undefined, unit = "") =>
+    v == null ? "—" : `${unit ? Math.round((v / div) * 10) / 10 : Math.round(v / div)}${unit}`;
+  return (
+    <section className="block" aria-labelledby="nut-h">
+      <div className="block-head">
+        <h2 className="block-title" id="nut-h">
+          القيم الغذائية
+        </h2>
+        {base && n && (
+          <div className="seg" role="group" aria-label="عرض القيم">
+            <button aria-pressed={mode === "serving"} onClick={() => setMode("serving")}>
+              للحصة
+            </button>
+            <button aria-pressed={mode === "total"} onClick={() => setMode("total")}>
+              للكل
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="nutri num">
+        {(
+          [
+            ["سعرات", n?.calories, ""],
+            ["بروتين", n?.protein_g, "غ"],
+            ["كربوهيدرات", n?.carbs_g, "غ"],
+            ["دهون", n?.fat_g, "غ"],
+          ] as const
+        ).map(([label, v, unit]) => (
+          <div key={label} className={v == null ? "missing" : ""}>
+            <b>{val(v, unit)}</b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+      <p className="disclaimer">
+        قيم تقديرية محسوبة من المكونات، وليست دقيقة.
+        {mode === "total" && base == null && factor !== 1 ? ` (× ${factor})` : ""}
+      </p>
+      {owner && anyMissing && (
+        <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={onEstimate} disabled={busy}>
+          <Icon name="sparkle" size={16} className={busy ? "spin" : ""} /> {busy ? "جارٍ التقدير…" : "قدّر القيم الناقصة بالذكاء الاصطناعي"}
         </button>
-        <button className="btn-ghost" onClick={onCancel} disabled={busy}>
-          إلغاء
-        </button>
-        <button className="btn-danger" onClick={onDelete} disabled={busy}>
-          <Icon name="trash" size={17} /> حذف الوصفة
+      )}
+    </section>
+  );
+}
+
+function PersonalBlock({
+  r, timesCooked, patch,
+}: {
+  r: Recipe; timesCooked: number; patch: (f: Partial<Recipe>, silent?: boolean) => Promise<boolean>;
+}) {
+  const [notes, setNotes] = useState(r.notes ?? "");
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const loaded = r.notes !== null;
+
+  useEffect(() => {
+    if (r.notes !== null) setNotes(r.notes);
+  }, [r.notes]);
+
+  // Autosave notes a moment after typing stops.
+  useEffect(() => {
+    if (!loaded) return;
+    if (notes === (r.notes ?? "")) return;
+    setState("saving");
+    const t = setTimeout(async () => {
+      const ok = await patch({ notes }, true);
+      setState(ok ? "saved" : "idle");
+    }, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes]);
+
+  return (
+    <section className="block no-print" aria-labelledby="mine-h">
+      <div className="block-head">
+        <h2 className="block-title" id="mine-h">
+          ملاحظاتي
+        </h2>
+        <span className="muted" style={{ fontSize: "var(--t-xs)" }} aria-live="polite">
+          {state === "saving" ? "جارٍ الحفظ…" : state === "saved" ? "حُفظت" : ""}
+        </span>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+        <div className="stars" role="radiogroup" aria-label="تقييمي">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              className={`star ${n <= (r.rating || 0) ? "on" : ""}`}
+              role="radio"
+              aria-checked={r.rating === n}
+              aria-label={`${n} من 5`}
+              onClick={() => patch({ rating: r.rating === n ? null : n }, true)}
+            >
+              <Icon name={n <= (r.rating || 0) ? "starFilled" : "star"} size={22} />
+            </button>
+          ))}
+        </div>
+        <button className="chip" aria-pressed={r.cooked} onClick={() => patch({ cooked: !r.cooked }, true)}>
+          <Icon name="check" size={15} /> {r.cooked || timesCooked ? "طبختها" : "لم أطبخها بعد"}
         </button>
       </div>
-    </div>
+      <textarea
+        className="textarea"
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="تعديلاتي، بدائل جربتها، طريقة التخزين…"
+        aria-label="ملاحظاتي على الوصفة"
+        disabled={!loaded}
+        rows={3}
+      />
+    </section>
   );
 }

@@ -1,100 +1,56 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getEditKey, setEditKey } from "@/lib/client";
-import { Icon } from "./Icon";
+import { useState } from "react";
+import { setEditKey } from "@/lib/store";
 import { toast } from "./Toast";
 
-export function UnlockButton() {
-  const [open, setOpen] = useState(false);
-  const [val, setVal] = useState("");
-  const [unlocked, setUnlocked] = useState(false);
+/** Owner sign-in: the edit key is checked server-side on every write. */
+export function UnlockForm({ onDone, compact }: { onDone?: () => void; compact?: boolean }) {
+  const [key, setKey] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    setUnlocked(getEditKey().length > 0);
-  }, []);
-
-  const save = () => {
-    setEditKey(val.trim());
-    setUnlocked(val.trim().length > 0);
-    setOpen(false);
-    setVal("");
-  };
-  const lock = () => {
-    setEditKey("");
-    setUnlocked(false);
-    setOpen(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const k = key.trim();
+    if (!k) return;
+    setChecking(true);
+    setError("");
+    // Verify before storing so a typo doesn't look like "unlocked".
+    const res = await fetch("/api/state", { headers: { "x-edit-key": k } }).catch(() => null);
+    setChecking(false);
+    if (res?.status === 401) return setError("المفتاح غير صحيح.");
+    if (!res?.ok) return setError("تعذّر التحقق من المفتاح الآن. حاول مرة أخرى.");
+    setEditKey(k);
+    setKey("");
+    toast("تم فتح وضع التحرير", "success");
+    onDone?.();
   };
 
   return (
-    <div className="unlock">
-      <button
-        className={`icon-btn ${unlocked ? "on" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-        title={unlocked ? "وضع التحرير مفعّل" : "تفعيل وضع التحرير"}
-        aria-label="وضع التحرير"
-      >
-        <Icon name={unlocked ? "unlock" : "lock"} />
-      </button>
-      {open && (
-        <div className="unlock-pop">
-          {unlocked ? (
-            <>
-              <p>وضع التحرير مفعّل — يمكنك تعديل وحذف الوصفات.</p>
-              <button
-                className="btn-ghost"
-                onClick={async () => {
-                  toast("جاري تنظيف الوسوم...");
-                  const res = await fetch("/api/retag", {
-                    method: "POST",
-                    headers: { "x-edit-key": getEditKey() },
-                  }).catch(() => null);
-                  if (res && res.ok) {
-                    const j = await res.json();
-                    toast(`تم توحيد الوسوم (${j.tagsBefore}→${j.tagsAfter}).`, "success");
-                  } else toast("تعذّر تنظيف الوسوم.", "error");
-                }}
-              >
-                تنظيف الوسوم
-              </button>
-              <button
-                className="btn-ghost"
-                style={{ marginTop: 8 }}
-                onClick={async () => {
-                  toast("جاري تقسيم المكونات...");
-                  const res = await fetch("/api/sections", {
-                    method: "POST",
-                    headers: { "x-edit-key": getEditKey() },
-                  }).catch(() => null);
-                  if (res && res.ok) {
-                    const j = await res.json();
-                    toast(`تم تقسيم ${j.updated} وصفة.`, "success");
-                  } else toast("انتهت الدفعة — أعد الضغط للمزيد.", "info");
-                }}
-              >
-                تقسيم المكونات
-              </button>
-              <button className="btn-danger" onClick={lock} style={{ marginTop: 8 }}>
-                إيقاف التحرير
-              </button>
-            </>
-          ) : (
-            <>
-              <p>أدخل مفتاح التحرير لتفعيل التعديل والحذف.</p>
-              <input
-                type="password"
-                value={val}
-                onChange={(e) => setVal(e.target.value)}
-                placeholder="مفتاح التحرير"
-                onKeyDown={(e) => e.key === "Enter" && save()}
-              />
-              <button className="btn-primary" onClick={save}>
-                تفعيل
-              </button>
-            </>
-          )}
-        </div>
+    <form onSubmit={submit} className="field" style={{ gap: 8 }}>
+      {!compact && <span className="field-label">مفتاح التحرير</span>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          className="input"
+          type="password"
+          autoComplete="current-password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder="أدخل مفتاحك"
+          aria-label="مفتاح التحرير"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "unlock-err" : undefined}
+        />
+        <button className="btn btn-dark" type="submit" disabled={!key.trim() || checking}>
+          {checking ? "…" : "فتح"}
+        </button>
+      </div>
+      {error && (
+        <span id="unlock-err" className="field-hint" style={{ color: "var(--danger)" }} role="alert">
+          {error}
+        </span>
       )}
-    </div>
+    </form>
   );
 }

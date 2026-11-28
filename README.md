@@ -41,22 +41,32 @@ Two Vercel projects:
 | A **video** file | Transcribed directly (no FB blocking). |
 | A **photo/screenshot** | Gemini vision reads the recipe (handwritten/cookbook too). |
 | **Plain text** (no link) | Treated as a search query → replies with matching saved recipes. |
-| On the website | The **+** button pastes a link; the **📷** button uploads a photo. |
+| On the website (`/new`) | Paste a **link**, upload a **photo**, paste recipe **text**, or **write** it by hand. |
 
-## Features
-Live search (Arabic-normalized), tag/collection/platform/status/favorite/cooked filters, sort,
-servings **scaler** (scales quantities + whole-recipe macros), **nutrition** estimate,
-**cook mode** (tap to check off, resets each visit), **notes + rating + "طبختها"**,
-grouped **ingredient sections** for multi-part recipes, favorites & collections, duplicate
-rejection by canonical source + matching content, edit/replace-image/delete, print/copy, **backup export**, dark mode,
-installable **PWA** with share target, self-healing daily retry.
+## The app
+Five places, one job each (bottom tabs on phones, icon rail on tablets, sidebar on desktop):
+
+| Screen | Purpose |
+|---|---|
+| **اليوم** `/` | "What should I cook?" — resume cooking, today's plan, one time-of-day suggestion, *what's in my kitchen* (type ingredients → recipes ranked by what's missing), quick / cook-again / recent rows. |
+| **الوصفات** `/recipes` | Library: forgiving Arabic search (every word must match; title > tags > ingredients), quick chips, filter sheet (time, kcal/serving, category, favorites, cooked), sort. Filters live in the URL. |
+| **Recipe** `/recipe/[id]` | Facts strip, servings stepper that rescales ingredients **and** amounts inside steps, ingredient checklist, tappable step timers, °F next to °C, per-serving nutrition (labelled estimate), private notes + rating (owner), add to plan / shopping. |
+| **Cook mode** `/recipe/[id]/cook` | Prep checklist, one big step at a time with only that step's ingredients, shared timers, wake lock, swipe/arrow keys, progress resumes, finishing logs the meal. |
+| **الأسبوع** `/plan` | Next 7 days × meals, recipe picker, "copy last week", send the whole week's (servings-scaled) ingredients to shopping. |
+| **التسوق** `/shopping` | Same ingredient from several recipes merged with summed amounts, grouped by aisle, staples in "غالبًا عندك", undo on every clear. |
+| `/new`, `/recipe/[id]/edit`, `/settings` | Import/write; list editor with drafts + autosave; theme, staples, edit mode, maintenance, backup. |
+
+Plan, shopping list, pantry, staples and cooking history are **local-first** (localStorage, work offline)
+and sync across devices via `app_state` once edit mode is unlocked (last write wins per key).
+Pure logic lives in `lib/ingredients.ts` (parse/aisle/merge/pantry), `lib/cook.ts` (timers,
+temperatures, step↔ingredient), `lib/search.ts`, `lib/scale.ts` — all covered by `npm test`.
 
 ## Data model (`public.recipes`)
 `id, created_at, source_url, platform, author, title, caption, image_url, ingredients text[],
 ingredient_sections jsonb, steps text[], tags text[], collections text[], servings, time_minutes,
 status (ok|needs_review|fetch_failed), nutrition jsonb (whole-recipe), notes (private), rating,
 cooked, favorite, raw jsonb, lang`.
-Also `jobs` + `worker_lock` (queue).
+Also `jobs` + `worker_lock` (queue), and `app_state(key, value jsonb, updated_at)` — owner-only synced UI state (`db/2026-11-28_app_state.sql`).
 
 **RLS:** public `SELECT` (gallery) except the `notes` column (revoked from `anon` — loaded
 server-side via edit key). All writes go through the service-role key behind an edit key.
@@ -67,7 +77,10 @@ server-side via edit key). All writes go through the service-role key behind an 
 | `POST /telegram` | `x-telegram-bot-api-secret-token` + owner id | Bot webhook |
 | `POST /worker` | `x-internal-secret` | Serial queue processor |
 | `GET  /sweep` | `Bearer CRON_SECRET` or `x-edit-key` | Daily re-queue of needs_review |
+| `POST /recipes` | `x-edit-key` | Create by hand / personal copy |
 | `GET/PATCH/DELETE /recipes/[id]` | `x-edit-key` | Read private notes / edit / delete |
+| `POST /text-save` | `x-edit-key` | Extract a recipe from pasted text |
+| `GET/PUT /state` | `x-edit-key` | Sync plan / shopping / pantry / history |
 | `POST /recipes/[id]/image` | `x-edit-key` | Replace cover |
 | `POST /web-save` | `x-edit-key` | Save from a link (share target / + button / retry) |
 | `POST /photo-save` | `x-edit-key` | Save from an uploaded photo |

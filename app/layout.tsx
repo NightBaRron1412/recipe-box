@@ -1,62 +1,61 @@
 import type { Metadata, Viewport } from "next";
-import { Tajawal } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Noto_Naskh_Arabic } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { RegisterSW } from "./SW";
 import { ToastHost } from "./Toast";
+import { Shell } from "./Shell";
 
-const themeInit = `(function(){try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches)){document.documentElement.setAttribute("data-theme","dark");}}catch(e){}})();`;
+// Theme: explicit choice in localStorage, otherwise follow the system. Runs
+// before paint so there is no light/dark flash.
+const themeInit = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":matchMedia("(prefers-color-scheme:dark)").matches;if(d)document.documentElement.setAttribute("data-theme","dark");if(!t){matchMedia("(prefers-color-scheme:dark)").addEventListener("change",function(e){if(!localStorage.getItem("theme")){if(e.matches)document.documentElement.setAttribute("data-theme","dark");else document.documentElement.removeAttribute("data-theme");}});}}catch(e){}})();`;
 const isVercel = process.env.VERCEL === "1";
 
-const tajawal = Tajawal({
-  subsets: ["arabic"],
-  weight: ["400", "700"],
-  display: "optional",
+const ui = IBM_Plex_Sans_Arabic({
+  subsets: ["arabic", "latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-ui",
 });
+const display = Noto_Naskh_Arabic({
+  subsets: ["arabic"],
+  weight: ["600", "700"],
+  display: "swap",
+  variable: "--font-display",
+});
+
+const TITLE = "كتاب وصفات أمير";
+const DESC = "ماذا أطبخ اليوم؟ وصفاتي المحفوظة، خطة الأسبوع، وقائمة التسوق.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://recipes.amirshetaia.com"),
-  title: "كتاب وصفات أمير",
-  description: "وصفاتي المحفوظة من انستغرام وفيسبوك",
+  title: { default: TITLE, template: `%s — ${TITLE}` },
+  description: DESC,
   manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    title: "كتاب وصفات أمير",
-    statusBarStyle: "default",
-  },
-  openGraph: {
-    title: "كتاب وصفات أمير",
-    description: "وصفاتي المحفوظة من انستغرام وفيسبوك",
-    type: "website",
-    locale: "ar_AR",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "كتاب وصفات أمير",
-    description: "وصفاتي المحفوظة من انستغرام وفيسبوك",
-  },
+  appleWebApp: { capable: true, title: "وصفات أمير", statusBarStyle: "default" },
+  openGraph: { title: TITLE, description: DESC, type: "website", locale: "ar_AR" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESC },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#d9613b",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f1e9" },
+    { media: "(prefers-color-scheme: dark)", color: "#13100d" },
+  ],
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" suppressHydrationWarning>
+    <html lang="ar" dir="rtl" suppressHydrationWarning className={`${ui.variable} ${display.variable}`}>
       <head>
-        {/* Applies saved/system theme before paint to avoid a flash. */}
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
-      <body className={tajawal.className}>
-        {children}
+      <body>
+        <Shell>{children}</Shell>
         <ToastHost />
         <RegisterSW />
         {isVercel && <Analytics />}

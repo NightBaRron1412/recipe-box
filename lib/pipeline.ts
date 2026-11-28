@@ -725,6 +725,56 @@ export async function saveFromImage(
   return { id, status, title, viaVideo: false, updated: false, duplicate: false };
 }
 
+/**
+ * Pasted recipe text (from a cookbook, a message, a website). Extracts with
+ * the same prompt as captions; anything not recognized is kept verbatim in
+ * `caption` with status needs_review, so nothing is silently invented or lost.
+ */
+export async function saveFromText(text: string): Promise<SaveResult> {
+  const sb = supabaseAdmin();
+  const id = randomUUID();
+  const extracted = await extractRecipe({ caption: text }, await getKnownTags(sb));
+  const { ingredients, sections } = buildIngredients(extracted);
+  const steps = extracted?.steps ?? [];
+  const title = (extracted?.is_recipe && extracted.title) || shortenTitle(text.split("\n")[0]) || "وصفة منسوخة";
+  const url = extractUrl(text);
+  const status: SaveResult["status"] =
+    !extracted?.is_recipe || (ingredients.length === 0 && steps.length === 0) ? "needs_review" : "ok";
+
+  const duplicate = await findDuplicateRecipe(sb, {
+    source_url: url ? canonicalizeRecipeUrl(url) : null,
+    author: null,
+    title,
+    ingredients,
+    steps,
+  });
+  if (duplicate) {
+    return { id: duplicate.id, status: duplicate.status, title: duplicate.title || title, viaVideo: false, updated: false, duplicate: true };
+  }
+
+  const { error } = await sb.from("recipes").insert({
+    id,
+    source_url: url ? canonicalizeRecipeUrl(url) : "text-paste",
+    platform: url ? detectPlatform(url) : "text",
+    author: null,
+    title,
+    caption: text,
+    image_url: null,
+    ingredients,
+    ingredient_sections: sections.length ? sections : null,
+    steps,
+    tags: extracted?.tags ?? [],
+    servings: extracted?.servings ?? null,
+    time_minutes: extracted?.time_minutes ?? null,
+    nutrition: status === "ok" ? await ensureNutrition(extracted, title, ingredients) : null,
+    status,
+    raw: { via: "text" },
+    lang: "ar",
+  });
+  if (error) throw new Error(error.message);
+  return { id, status, title, viaVideo: false, updated: false, duplicate: false };
+}
+
 /** Telegram entry point for a photo/screenshot sent to the bot. */
 export async function processPhoto(opts: {
   fileId: string;
