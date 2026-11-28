@@ -1,30 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "../Icon";
 import { UnlockForm } from "../Unlock";
 import { getEditKey, ownerFetch } from "@/lib/store";
 
-type State = "saving" | "done" | "duplicate" | "error" | "nokey" | "nourl";
+type State = "confirm" | "saving" | "done" | "duplicate" | "error" | "nokey" | "nourl";
 
 /** PWA share target: a link shared from Instagram/Facebook lands here. */
 export default function ShareClient({ shared }: { shared: string }) {
   const router = useRouter();
-  const [state, setState] = useState<State>("saving");
+  // The URL comes from the query string, which any site can link to, so saving
+  // waits for an explicit tap — a cross-site link must never spend the owner's key.
+  const url = shared.match(/https?:\/\/\S+/)?.[0] ?? "";
+  const [state, setState] = useState<State>(() => (!url ? "nourl" : "confirm"));
   const [msg, setMsg] = useState("");
-  const started = useRef(false);
 
   const run = useCallback(async () => {
-    if (!/https?:\/\//.test(shared)) return setState("nourl");
+    if (!url) return setState("nourl");
     if (!getEditKey()) return setState("nokey");
     setState("saving");
     try {
       const res = await ownerFetch("/api/web-save", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: shared }),
+        body: JSON.stringify({ url }),
       });
       const r = await res.json().catch(() => null);
       if (res.status === 409 && r?.id) {
@@ -43,17 +45,32 @@ export default function ShareClient({ shared }: { shared: string }) {
       setState("error");
       setMsg("تعذّر الاتصال.");
     }
-  }, [shared, router]);
+  }, [url, router]);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void run();
-  }, [run]);
+    if (state === "confirm" && !getEditKey()) setState("nokey");
+  }, [state]);
 
   return (
     <div className="page narrow">
       <div className="working" role="status" aria-live="polite">
+        {state === "confirm" && (
+          <>
+            <Icon name="link" size={36} />
+            <h2>حفظ هذه الوصفة؟</h2>
+            <p className="muted" dir="ltr" style={{ wordBreak: "break-all", fontSize: "var(--t-sm)" }}>
+              {url}
+            </p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="btn btn-primary" onClick={run} autoFocus>
+                احفظ
+              </button>
+              <Link className="btn btn-secondary" href="/">
+                إلغاء
+              </Link>
+            </div>
+          </>
+        )}
         {state === "saving" && (
           <>
             <Icon name="refresh" size={32} className="spin" />
