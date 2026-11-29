@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic, Noto_Naskh_Arabic } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
@@ -18,9 +18,9 @@ const ui = IBM_Plex_Sans_Arabic({
   display: "swap",
   variable: "--font-ui",
 });
-const display = Noto_Naskh_Arabic({
-  subsets: ["arabic"],
-  weight: ["600", "700"],
+const display = Readex_Pro({
+  subsets: ["arabic", "latin"],
+  weight: ["500", "600"],
   display: "swap",
   variable: "--font-display",
 });

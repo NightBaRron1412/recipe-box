@@ -180,7 +180,7 @@ export default function CookMode({ recipe, initialFactor }: { recipe: Recipe; in
           <>
             <div>
               <p className="cook-step-n">قبل أن تبدأ</p>
-              <h1 className="cook-step" style={{ fontFamily: "var(--font-display), serif", fontWeight: 600 }}>
+              <h1 className="cook-step" style={{ fontFamily: "var(--font-display), sans-serif", fontWeight: 600 }}>
                 جهّز المكونات
               </h1>
               <p className="muted" style={{ marginTop: 8 }}>
