@@ -7,7 +7,7 @@ import { toast } from "../Toast";
 import { Empty, RecipeRow, Sheet } from "../ui";
 import { dayLabel, nextDays } from "../PlanSheet";
 import {
-  addToPlan, addToShopping, dayKey, removeFromPlan, SLOT_LABEL, SLOTS, update, useHydrated, useStore,
+  addToPlan, addToShopping, dayKey, readShopping, removeFromPlan, SLOT_LABEL, SLOTS, update, useHydrated, useStore,
   type PlanItem, type Slot,
 } from "@/lib/store";
 import { servingsNumber } from "@/lib/ingredients";
@@ -38,19 +38,22 @@ export default function PlanClient({ recipes }: { recipes: RecipeLite[] }) {
   const prevCount = prevKeys.reduce((n, k) => n + (plan[k]?.length || 0), 0);
 
   const shopWeek = () => {
-    let count = 0;
-    const ids: string[] = [];
+    const before = readShopping();
+    // A recipe planned twice is bought for twice: sum its factors, then add once.
+    const factors = new Map<string, number>();
     for (const { p } of items) {
       const r = byId.get(p.recipeId)!;
       const base = servingsNumber(r.servings);
-      const factor = base && p.servings ? p.servings / base : 1;
-      const added = addToShopping(r.id, titleOf(r), (r.ingredients || []).map((l) => scaleIngredient(l, factor)));
-      count += added.length;
-      ids.push(...added.map((a) => a.id));
+      factors.set(r.id, (factors.get(r.id) || 0) + (base && p.servings ? p.servings / base : 1));
     }
-    toast(`أضيفت ${ING(count)} من ${MEALS(items.length)}`, "success", {
+    let count = 0;
+    for (const [id, factor] of factors) {
+      const r = byId.get(id)!;
+      count += addToShopping(r.id, titleOf(r), (r.ingredients || []).map((l) => scaleIngredient(l, factor))).length;
+    }
+    toast(`أضيف ${ING(count)} من ${MEALS(items.length)}`, "success", {
       label: "تراجع",
-      run: () => update("shopping", (cur) => cur.filter((e) => !ids.includes(e.id))),
+      run: () => update("shopping", () => before),
     });
   };
 

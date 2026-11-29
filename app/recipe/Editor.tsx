@@ -177,7 +177,14 @@ export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & {
     }).catch(() => null);
     if (!res?.ok) {
       setSaving(false);
-      return toast(res?.status === 401 ? "مفتاح التحرير غير صحيح" : "تعذّر الحفظ. مسودتك محفوظة على هذا الجهاز.", "error");
+      return toast(
+        res?.status === 401
+          ? "مفتاح التحرير غير صحيح"
+          : res?.status === 400
+            ? "أضف مكوّنًا واحدًا وخطوة واحدة على الأقل."
+            : "تعذّر الحفظ. مسودتك محفوظة على هذا الجهاز.",
+        "error"
+      );
     }
     const id: string = isNew ? (await res.json()).id : recipe.id!;
     if (pendingFile) {

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { supabasePublic } from "@/lib/supabase";
 import type { Recipe } from "@/lib/types";
 import { DETAIL_COLUMNS, LITE_COLUMNS, timeLabel, type RecipeLite } from "@/lib/recipe-meta";
+import { classifyRecipeTags } from "@/lib/tags";
 import RecipeView from "./RecipeView";
 
 export const revalidate = 0;
@@ -30,9 +31,11 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   // Guard against non-uuid paths so Postgres doesn't throw.
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const sb = supabasePublic();
-  const { data } = await sb.from("recipes").select(DETAIL_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await sb.from("recipes").select(DETAIL_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error("تعذّر تحميل الوصفة. حاول مرة أخرى.");
   if (!data) notFound();
   const recipe = { ...(data as unknown as Recipe), notes: null };
+  recipe.tags = classifyRecipeTags(recipe);
 
   let related: RecipeLite[] = [];
   if (recipe.tags?.length) {

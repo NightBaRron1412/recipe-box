@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Nutrition, Recipe } from "@/lib/types";
@@ -11,8 +11,19 @@ import { PlanSheet } from "@/app/PlanSheet";
 import { scaleIngredient, scaleInstruction, SCALE_OPTIONS } from "@/lib/scale";
 import { servingsNumber } from "@/lib/ingredients";
 import { IngredientText, StepText } from "./parts";
-import { addToShopping, ownerFetch, update, useIsOwner, useStore } from "@/lib/store";
+import { recipeSource } from "@/lib/recipe-format";
+import { addToShopping, ownerFetch, readShopping, update, useIsOwner, useStore } from "@/lib/store";
 import { ING, PLATFORM_LABEL, SERVINGS, timeLabel, titleOf, type RecipeLite } from "@/lib/recipe-meta";
+
+type RetryState = "idle" | "queued" | "processing" | "success" | "review" | "failed";
+interface RetryStatus {
+  state: RetryState;
+  title: string;
+  detail: string;
+  jobId: string | null;
+  createdAt: string | null;
+  attempts: number;
+}
 
 export default function RecipeView({ recipe, related }: { recipe: Recipe; related: RecipeLite[] }) {
   const router = useRouter();
@@ -29,6 +40,8 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [retry, setRetry] = useState<RetryStatus | null>(null);
+  const refreshedAfterRetry = useRef(false);
 
   useEffect(() => setR((c) => ({ ...recipe, notes: c.notes })), [recipe]);
 
@@ -41,10 +54,39 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
       .catch(() => {});
   }, [owner, recipe.id]);
 
+  // Re-extraction runs server-side in the queue; its state survives refreshes and tabs.
+  const canRetry = owner && r.status !== "ok" && /^https?:/.test(r.source_url || "");
+  useEffect(() => {
+    if (!canRetry) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      const res = await ownerFetch(`/api/recipes/${r.id}/retry`, { cache: "no-store" }).catch(() => null);
+      if (stopped) return;
+      if (!res?.ok) {
+        if (res?.status !== 401 && res?.status !== 404) timer = setTimeout(poll, 5000);
+        return;
+      }
+      const next = (await res.json().catch(() => null)) as RetryStatus | null;
+      if (stopped || !next) return;
+      setRetry(next);
+      if (next.state === "queued" || next.state === "processing") timer = setTimeout(poll, 3000);
+      else if (next.state === "success" && !refreshedAfterRetry.current) {
+        refreshedAfterRetry.current = true;
+        router.refresh();
+      }
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [canRetry, r.id, retry?.jobId, router]);
+
   const ingredients = r.ingredients || [];
   const steps = r.steps || [];
   const sections = r.ingredient_sections?.length ? r.ingredient_sections : [{ title: "", items: ingredients }];
-  const hasSource = /^https?:/.test(r.source_url || "");
+  const hasSource = Boolean(recipeSource(r.source_url));
   const timesCooked = history.filter((h) => h.recipeId === r.id).length;
   const title = titleOf(r);
 
@@ -73,10 +115,11 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
   const scaledLines = () => ingredients.map((i) => scaleIngredient(i, factor));
 
   const addAllToShopping = () => {
+    const before = readShopping();
     const added = addToShopping(r.id, title, scaledLines());
     toast(`أضيف ${ING(added.length)} لقائمة التسوق`, "success", {
       label: "تراجع",
-      run: () => update("shopping", (cur) => cur.filter((e) => !added.some((a) => a.id === e.id))),
+      run: () => update("shopping", () => before),
     });
   };
 
@@ -115,20 +158,18 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
     toast("نُسخت الوصفة");
   };
 
+  const retryActive = retry?.state === "queued" || retry?.state === "processing";
   const reextract = async () => {
     setMoreOpen(false);
+    if (retryActive) return;
     setBusy("reextract");
-    toast("جارٍ إعادة الاستخراج… قد يستغرق دقيقة");
-    const res = await ownerFetch("/api/web-save", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url: r.source_url }),
-    }).catch(() => null);
+    refreshedAfterRetry.current = false;
+    const res = await ownerFetch(`/api/recipes/${r.id}/retry`, { method: "POST" }).catch(() => null);
     setBusy(null);
-    if (res?.ok) {
-      router.refresh();
-      toast("تمت إعادة الاستخراج", "success");
-    } else toast("تعذّرت إعادة الاستخراج", "error");
+    const j = res?.ok ? await res.json().catch(() => null) : null;
+    if (j?.retry) setRetry(j.retry);
+    else if (j?.already_complete) router.refresh();
+    else toast("تعذّر بدء إعادة الاستخراج", "error");
   };
 
   const duplicate = async () => {
@@ -245,14 +286,32 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
                 {r.status === "needs_review"
                   ? "لم يُستخرج كل شيء تلقائيًا. راجع الوصفة أو أعد الاستخراج."
                   : "تعذّر الوصول إلى المنشور الأصلي (قد يكون خاصًا أو محذوفًا)."}
+                {retry && retry.state !== "idle" && (
+                  <div className="retry" aria-live="polite">
+                    <b>{retry.title}</b>
+                    <span>{retry.detail}</span>
+                    <ol className="retry-steps" aria-label="مراحل إعادة الاستخراج">
+                      {["استلام الطلب", "انتظار الدور", "قراءة المصدر", "تحديث الوصفة"].map((label, i) => {
+                        const level = retry.state === "queued" ? 1 : retry.state === "processing" ? 2 : 3;
+                        const cls = i < level ? "done" : i === level && retryActive ? "active" : i === 3 && level === 3 && retry.state !== "success" ? "problem" : "";
+                        return (
+                          <li key={label} className={cls}>
+                            {label}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                )}
                 {owner && (
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                     <Link href={`/recipe/${r.id}/edit`} className="btn btn-secondary btn-sm">
                       تعديل يدوي
                     </Link>
                     {hasSource && (
-                      <button className="btn btn-ghost btn-sm" onClick={reextract} disabled={busy === "reextract"}>
-                        <Icon name="refresh" size={16} className={busy === "reextract" ? "spin" : ""} /> إعادة الاستخراج
+                      <button className="btn btn-ghost btn-sm" onClick={reextract} disabled={busy === "reextract" || retryActive}>
+                        <Icon name="refresh" size={16} className={busy === "reextract" || retryActive ? "spin" : ""} />{" "}
+                        {retryActive ? "جارٍ الاستخراج…" : "إعادة الاستخراج"}
                       </button>
                     )}
                   </div>
@@ -453,8 +512,8 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
               <Icon name="external" size={20} /> فتح المصدر الأصلي
             </a>
           )}
-          {owner && hasSource && (
-            <button className="menu-item" onClick={reextract}>
+          {canRetry && (
+            <button className="menu-item" onClick={reextract} disabled={retryActive}>
               <Icon name="refresh" size={20} /> إعادة الاستخراج من المصدر
             </button>
           )}

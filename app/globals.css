@@ -558,6 +558,14 @@ details.disclose[open] summary svg { transform: rotate(-90deg); }
 }
 .banner svg { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
 
+.retry { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.retry span { color: var(--ink-2); }
+.retry-steps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; list-style: none; }
+.retry-steps li { font-size: var(--t-xs); padding: 3px 10px; border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); }
+.retry-steps li.done { background: var(--herb-soft); color: var(--herb); font-weight: 600; }
+.retry-steps li.active { background: var(--ink); color: var(--paper); }
+.retry-steps li.problem { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+
 /* ---------- Cook mode ---------- */
 
 .cook {

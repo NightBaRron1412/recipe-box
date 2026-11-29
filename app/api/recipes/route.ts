@@ -34,7 +34,8 @@ export async function POST(req: NextRequest) {
       id,
       source_url: sourceUrl,
       platform: "manual",
-      status: (update.ingredients as string[] | undefined)?.length || (update.steps as string[] | undefined)?.length ? "ok" : "needs_review",
+      // Complete only with both parts — same rule PATCH enforces.
+      status: (update.ingredients as string[] | undefined)?.length && (update.steps as string[] | undefined)?.length ? "ok" : "needs_review",
       lang: "ar",
       raw: { via: copyOf ? "copy" : "manual", copy_of: copyOf },
       ...update,

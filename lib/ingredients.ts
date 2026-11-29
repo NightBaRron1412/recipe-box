@@ -260,3 +260,23 @@ export function servingsNumber(s: string | null | undefined): number | null {
   const n = m ? parseInt(m[0], 10) : NaN;
   return Number.isFinite(n) && n > 0 && n < 100 ? n : null;
 }
+
+/**
+ * One current batch per recipe: replace that recipe's earlier lines with the
+ * new ones (deduped), keeping the tick on lines that didn't change. Free-text
+ * items (recipeId null) are always appended.
+ */
+export function replaceRecipeBatch(
+  cur: ShoppingEntry[],
+  recipeId: string | null,
+  title: string | null,
+  lines: string[],
+  makeId: () => string,
+  now = Date.now()
+): { list: ShoppingEntry[]; added: ShoppingEntry[] } {
+  const prior = new Map(cur.filter((e) => recipeId && e.recipeId === recipeId).map((e) => [e.text, e.checked]));
+  const added = [...new Set(lines)].map((text) => ({
+    id: makeId(), text, recipeId, title, checked: prior.get(text) ?? false, addedAt: now,
+  }));
+  return { list: [...cur.filter((e) => !recipeId || e.recipeId !== recipeId), ...added], added };
+}

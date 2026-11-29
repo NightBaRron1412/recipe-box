@@ -6,7 +6,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import type { ShoppingEntry } from "./ingredients";
-import { DEFAULT_STAPLES, parseIngredient } from "./ingredients";
+import { DEFAULT_STAPLES, parseIngredient, replaceRecipeBatch } from "./ingredients";
 
 // ---------- Edit key (owner mode) ----------
 
@@ -234,6 +234,9 @@ export function useHydrated(): boolean {
   );
 }
 
+/** Current shopping entries (for undo snapshots). */
+export const readShopping = () => read("shopping");
+
 // ---------- One-time migration from the previous shopping format ----------
 
 export function migrateLegacy() {
@@ -296,13 +299,16 @@ export function removeFromPlan(date: string, itemId: string) {
 const WATER = /^(?:ماء|مياه|ميا)(?:\s+(?:مغل\S*|ساخن\S*|بارد\S*|دافي\S*|مثلج\S*|فاتر\S*|للدقه|للتخفيف|للعجن|للتقديم))*$/;
 export const isPlainWater = (line: string) => WATER.test(parseIngredient(line).key);
 
-/** Adds scaled ingredient lines; returns how many were added. Skips water. */
+/**
+ * Add scaled ingredient lines (plain water skipped). A recipe keeps one current
+ * batch: re-adding it replaces its earlier lines instead of doubling them, and
+ * lines that didn't change stay ticked. Returns the entries now on the list.
+ */
 export function addToShopping(recipeId: string | null, title: string | null, lines: string[]): ShoppingEntry[] {
   const now = Date.now();
-  const added: ShoppingEntry[] = lines
-    .filter((l) => l.trim() && !isPlainWater(l))
-    .map((text) => ({ id: uid(), text, recipeId, title, checked: false, addedAt: now }));
-  update("shopping", (cur) => [...cur, ...added]);
+  const clean = lines.map((l) => l.trim()).filter((l) => l && !isPlainWater(l));
+  const { list, added } = replaceRecipeBatch(read("shopping"), recipeId, title, clean, uid, now);
+  write("shopping", list);
   return added;
 }
 

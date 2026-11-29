@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { listRecipes } from "@/lib/recipes";
+import { autoRetryLatestFailure } from "@/lib/queue";
 import HomeClient from "./HomeClient";
 
 export const revalidate = 0; // new recipes from the bot show immediately
@@ -17,5 +18,8 @@ export default async function Home({
     if (tag) p.set("tag", tag);
     redirect(`/recipes?${p}`);
   }
+  // Don't make the owner wait for the nightly sweep after a transient import
+  // failure. Idempotent: queues at most one retry per recipe.
+  await autoRetryLatestFailure().catch(() => {});
   return <HomeClient recipes={await listRecipes()} />;
 }
