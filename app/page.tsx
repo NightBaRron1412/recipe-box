@@ -20,6 +20,6 @@ export default async function Home({
   }
   // Don't make the owner wait for the nightly sweep after a transient import
   // failure. Idempotent: queues at most one retry per recipe.
-  await autoRetryLatestFailure().catch(() => {});
-  return <HomeClient recipes={await listRecipes()} />;
+  const [, recipes] = await Promise.all([autoRetryLatestFailure().catch(() => {}), listRecipes()]);
+  return <HomeClient recipes={recipes} />;
 }

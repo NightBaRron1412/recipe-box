@@ -161,3 +161,32 @@ test("ingredientsForStep matches compound names by their second word", () => {
   const ings = ["2 ملعقة كبيرة معجون طماطم", "1 كوب ماء"];
   assert.deepEqual(ingredientsForStep("أضيفي الطماطم وقلبي", ings), [0]);
 });
+
+// Sync merge decides which data survives when two devices edited the same list.
+import { merge, type Plan } from "../lib/store";
+import type { ShoppingEntry as SE } from "../lib/ingredients";
+
+const se = (id: string, text: string, checked = false): SE => ({ id, text, recipeId: null, title: null, checked, addedAt: 0 });
+
+test("merge keeps items from both devices; local wins on the same id", () => {
+  const out = merge("shopping", [se("a", "خبز", true), se("b", "لبن")], [se("a", "خبز", false), se("c", "بيض")]);
+  assert.deepEqual(out.map((e) => e.id).sort(), ["a", "b", "c"]);
+  assert.equal(out.find((e) => e.id === "a")!.checked, true);
+});
+
+test("merge unions plan days and meals", () => {
+  const local: Plan = { "2026-12-01": [{ id: "x", recipeId: "r1", slot: "lunch", servings: 4 }] };
+  const remote: Plan = {
+    "2026-12-01": [{ id: "y", recipeId: "r2", slot: "dinner", servings: null }],
+    "2026-12-02": [{ id: "z", recipeId: "r3", slot: "lunch", servings: null }],
+  };
+  const out = merge("plan", local, remote);
+  assert.deepEqual(out["2026-12-01"].map((i) => i.id).sort(), ["x", "y"]);
+  assert.equal(out["2026-12-02"].length, 1);
+});
+
+test("merge dedupes pantry/staples and keeps history newest first, capped", () => {
+  assert.deepEqual(merge("pantry", ["بصل", "ثوم"], ["ثوم", "أرز"]).sort(), ["أرز", "بصل", "ثوم"].sort());
+  const h = merge("history", [{ recipeId: "a", at: 3 }], [{ recipeId: "b", at: 5 }, { recipeId: "a", at: 3 }]);
+  assert.deepEqual(h.map((x) => x.at), [5, 3]);
+});

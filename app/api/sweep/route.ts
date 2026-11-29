@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isOwner } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { enqueueJob, triggerWorker, pendingCount } from "@/lib/queue";
 
@@ -7,7 +8,7 @@ export const runtime = "nodejs";
 function authorized(req: NextRequest): boolean {
   const cron = process.env.CRON_SECRET;
   if (cron && req.headers.get("authorization") === `Bearer ${cron}`) return true;
-  return req.headers.get("x-edit-key") === process.env.EDIT_KEY;
+  return isOwner(req);
 }
 
 // Daily self-heal: re-queue incomplete recipes (transient failures fix themselves).

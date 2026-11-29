@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isOwner } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { enqueueJob, triggerWorker } from "@/lib/queue";
 
 export const runtime = "nodejs";
 
-function authorized(req: NextRequest): boolean {
-  const key = process.env.EDIT_KEY;
-  return Boolean(key) && req.headers.get("x-edit-key") === key;
-}
 
 type RetryState = "idle" | "queued" | "processing" | "success" | "review" | "failed";
 
@@ -81,7 +78,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!authorized(req)) {
+  if (!isOwner(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const { id } = await params;
@@ -94,7 +91,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!authorized(req)) {
+  if (!isOwner(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

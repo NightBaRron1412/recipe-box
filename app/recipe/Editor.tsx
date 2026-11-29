@@ -6,7 +6,7 @@ import type { Nutrition, Recipe } from "@/lib/types";
 import { Icon } from "@/app/Icon";
 import { toast } from "@/app/Toast";
 import { Photo, Sheet } from "@/app/ui";
-import { ownerFetch, useIsOwner } from "@/lib/store";
+import { ownerFetch, useHydrated, useIsOwner } from "@/lib/store";
 
 interface Draft {
   title: string;
@@ -41,6 +41,7 @@ const same = (a: Draft, b: Draft) => JSON.stringify({ ...a, nutritionEstimated: 
 export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & { id?: string }; knownTags?: string[] }) {
   const router = useRouter();
   const owner = useIsOwner();
+  const hydrated = useHydrated();
   const isNew = !recipe.id;
   const draftKey = `draft:${recipe.id || "new"}`;
   const initial = useMemo(() => toDraft(recipe), [recipe]);
@@ -196,7 +197,7 @@ export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & {
     router.refresh();
   };
 
-  if (!owner) {
+  if (hydrated && !owner) {
     return (
       <div className="empty">
         <Icon name="lock" size={40} />

@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isOwner } from "@/lib/auth";
 import { saveFromImage } from "@/lib/pipeline";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-function authorized(req: NextRequest): boolean {
-  const key = process.env.EDIT_KEY;
-  return Boolean(key) && req.headers.get("x-edit-key") === key;
-}
 
 export async function POST(req: NextRequest) {
-  if (!authorized(req)) {
+  if (!isOwner(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const form = await req.formData().catch(() => null);

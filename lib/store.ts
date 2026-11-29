@@ -140,7 +140,7 @@ async function push(k: Key) {
 }
 
 /** Union two values of the same key — used when a device syncs for the first time. */
-function merge<K extends Key>(k: K, local: Schema[K], remote: Schema[K]): Schema[K] {
+export function merge<K extends Key>(k: K, local: Schema[K], remote: Schema[K]): Schema[K] {
   const byId = <T,>(a: T[], b: T[], id: (x: T) => string) => {
     const m = new Map<string, T>();
     for (const x of [...b, ...a]) m.set(id(x), x);
@@ -169,7 +169,7 @@ let syncing: Promise<void> | null = null;
 
 /**
  * Reconcile every synced key without trusting device clocks:
- * - local unsynced change → push it (first sync on a device merges first),
+ * - local unsynced change → merge with the server copy if it moved, then push,
  * - otherwise, server version differs from what we last saw → pull it.
  */
 export function syncAll(): Promise<void> {
@@ -186,7 +186,8 @@ export function syncAll(): Promise<void> {
         const seen = window.localStorage.getItem(seenKey(k));
         const dirty = window.localStorage.getItem(dirtyKey(k)) === "1";
         if (dirty) {
-          if (r && !seen) writeLocal(k, merge(k, read(k), r.value as Schema[typeof k]));
+          // Server changed since we last saw it (another device, or first sync): merge, never overwrite.
+          if (r && r.updated_at !== seen) writeLocal(k, merge(k, read(k), r.value as Schema[typeof k]));
           await push(k);
         } else if (r && r.updated_at !== seen) {
           writeLocal(k, r.value as Schema[typeof k]);
