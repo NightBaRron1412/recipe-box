@@ -46,18 +46,22 @@ export default function HomeClient({ recipes }: { recipes: RecipeLite[] }) {
     return out.slice(0, 10);
   }, [history, byId, usable]);
 
+  // Picks depend on the local date, so they're made only in the browser —
+  // the server's UTC day can differ from the user's (hydration mismatch).
   const feature = useMemo(() => {
+    if (!hydrated) return null;
     const cookedLately = new Set(history.filter((h) => Date.now() - h.at < 4 * 86400000).map((h) => h.recipeId));
     let pool = usable.filter((r) => r.image_url && fitsMeal(r, meal) && !cookedLately.has(r.id));
     if (pool.length < 3) pool = usable.filter((r) => r.image_url);
     return pool.length ? pool[(dailyIndex(pool.length) + shuffle) % pool.length] : null;
-  }, [usable, meal, history, shuffle]);
+  }, [hydrated, usable, meal, history, shuffle]);
 
   const quick = useMemo(() => {
+    if (!hydrated) return [];
     const list = usable.filter((r) => r.time_minutes && r.time_minutes <= 30 && r.id !== feature?.id);
     const start = dailyIndex(list.length, 1);
     return [...list.slice(start), ...list.slice(0, start)].slice(0, 10);
-  }, [usable, feature]);
+  }, [hydrated, usable, feature]);
 
   const recent = useMemo(() => usable.slice(0, 10), [usable]);
 
@@ -190,6 +194,8 @@ export default function HomeClient({ recipes }: { recipes: RecipeLite[] }) {
             </div>
           </div>
         </article>
+      ) : !hydrated && usable.length > 0 ? (
+        <div className="feature skeleton" style={{ minHeight: 340 }} aria-hidden />
       ) : (
         recipes.length === 0 && (
           <div className="empty">
