@@ -65,7 +65,6 @@ export default function HomeClient({ recipes }: { recipes: RecipeLite[] }) {
 
   const recent = useMemo(() => usable.slice(0, 10), [usable]);
 
-  const greeting = now ? (now.getHours() < 12 && now.getHours() >= 4 ? "صباح الخير" : "مساء الخير") : " ";
   const dateLabel = now
     ? new Intl.DateTimeFormat("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long" }).format(now)
     : " ";
@@ -76,7 +75,7 @@ export default function HomeClient({ recipes }: { recipes: RecipeLite[] }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
           <div>
             <p className="greet" suppressHydrationWarning>
-              {greeting} · {dateLabel}
+              {dateLabel}
             </p>
             <h1 className="home-q">ماذا نطبخ اليوم؟</h1>
           </div>
@@ -100,7 +99,7 @@ export default function HomeClient({ recipes }: { recipes: RecipeLite[] }) {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={`ابحث في ${recipes.length} وصفة…`}
+            placeholder={`ابحث في ${recipes.length} وصفة`}
             aria-label="ابحث في الوصفات"
             enterKeyHint="search"
           />
@@ -270,7 +269,7 @@ function PantryFinder({ recipes }: { recipes: RecipeLite[] }) {
         ماذا عندك في المطبخ؟
       </h2>
       <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
-        اكتب ما لديك وسأرتب الوصفات حسب ما ينقصك.
+        اكتب ما لديك، وأرتّب الوصفات حسب ما ينقصك
       </p>
       <form
         className="pantry-input"
@@ -283,7 +282,7 @@ function PantryFinder({ recipes }: { recipes: RecipeLite[] }) {
           className="input"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="دجاج، بطاطس، طماطم…"
+          placeholder="دجاج، بطاطس، طماطم"
           aria-label="أضف مكونات متوفرة"
           enterKeyHint="done"
         />

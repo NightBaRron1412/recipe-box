@@ -239,7 +239,7 @@ export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & {
           <button className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()} disabled={saving}>
             <Icon name="camera" size={17} /> {image ? "تغيير الصورة" : "إضافة صورة"}
           </button>
-          <p className="field-hint" style={{ marginTop: 6 }}>
+          <p className="field-hint" style={{ marginTop: 8 }}>
             JPG أو PNG أو WebP، حتى 10 ميجابايت
           </p>
         </div>
@@ -302,7 +302,7 @@ export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & {
         hint="خطوة في كل سطر. الأوقات مثل «20 دقيقة» تصبح مؤقتات في وضع الطبخ."
         items={d.steps}
         onChange={(v) => set("steps", v)}
-        placeholder="صف الخطوة…"
+        placeholder="صف الخطوة"
         numbered
       />
 
@@ -312,13 +312,13 @@ export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & {
       </div>
 
       <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend className="field-label" style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center", marginBottom: 6 }}>
+        <legend className="field-label" style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center", marginBottom: 8 }}>
           <span>
             القيم الغذائية للوصفة كاملة {d.nutritionEstimated && <span className="ai-mark">· تقدير بالذكاء الاصطناعي، راجعه</span>}
           </span>
           {!isNew && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={estimate} disabled={estimating}>
-              <Icon name="sparkle" size={15} className={estimating ? "spin" : ""} /> {estimating ? "جارٍ التقدير…" : "قدّر الناقص"}
+              {estimating ? "جارٍ التقدير…" : "قدّر الناقص"}
             </button>
           )}
         </legend>
@@ -377,7 +377,7 @@ export function Editor({ recipe, knownTags = [] }: { recipe: Partial<Recipe> & {
           </>
         }
       >
-        <p className="muted">لن تُحفظ تعديلاتك على هذه الوصفة.</p>
+        <p className="muted">لن تُحفظ تعديلاتك على هذه الوصفة</p>
       </Sheet>
     </div>
   );
@@ -525,7 +525,7 @@ function TagInput({ value, onChange, suggestions }: { value: string[]; onChange:
               add(text);
             } else if (e.key === "Backspace" && !text && value.length) onChange(value.slice(0, -1));
           }}
-          placeholder={value.length ? "" : "حلويات، سريع، دجاج…"}
+          placeholder={value.length ? "" : "حلويات، سريع، دجاج"}
           aria-label="أضف تصنيفًا"
         />
       </div>

@@ -24,7 +24,7 @@ export function GET(req: Request) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg,#e8734d,#b74a29)",
+          background: "#a63d1a",
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}

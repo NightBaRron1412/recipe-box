@@ -124,6 +124,7 @@ export default function NewClient({ tags, initialMode }: { tags: string[]; initi
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder="https://www.instagram.com/reel/…"
+                    style={{ textAlign: "end" }}
                     dir="ltr"
                     autoFocus
                   />

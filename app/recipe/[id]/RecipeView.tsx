@@ -248,7 +248,7 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
           <header className="recipe-head">
             <h1 className="recipe-title">{title}</h1>
             <p className="recipe-source">
-              {r.author && <span>{r.author}</span>}
+              {r.author && <bdi>{r.author}</bdi>}
               {r.author && hasSource && <span aria-hidden>·</span>}
               {hasSource && (
                 <a href={r.source_url} target="_blank" rel="noopener noreferrer">
@@ -304,7 +304,7 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
                   </div>
                 )}
                 {owner && (
-                  <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                     <Link href={`/recipe/${r.id}/edit`} className="btn btn-secondary btn-sm">
                       تعديل يدوي
                     </Link>
@@ -546,7 +546,7 @@ export default function RecipeView({ recipe, related }: { recipe: Recipe; relate
           </>
         }
       >
-        <p className="muted">ستُحذف «{title}» وصورتها نهائيًا، ولا يمكن التراجع.</p>
+        <p className="muted">ستُحذف «{title}» وصورتها نهائيًا، ولا يمكن التراجع</p>
       </Sheet>
     </article>
   );
@@ -602,12 +602,12 @@ function NutritionBlock({
         ))}
       </div>
       <p className="disclaimer">
-        قيم تقديرية محسوبة من المكونات، وليست دقيقة.
+        قيم تقديرية محسوبة من المكونات، وليست دقيقة
         {mode === "total" && base == null && factor !== 1 ? ` (× ${factor})` : ""}
       </p>
       {owner && anyMissing && (
         <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={onEstimate} disabled={busy}>
-          <Icon name="sparkle" size={16} className={busy ? "spin" : ""} /> {busy ? "جارٍ التقدير…" : "قدّر القيم الناقصة بالذكاء الاصطناعي"}
+          {busy ? "جارٍ التقدير…" : "قدّر القيم الناقصة تلقائيًا"}
         </button>
       )}
     </section>
@@ -650,7 +650,7 @@ function PersonalBlock({
           {state === "saving" ? "جارٍ الحفظ…" : state === "saved" ? "حُفظت" : ""}
         </span>
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
         <div className="stars" role="radiogroup" aria-label="تقييمي">
           {[1, 2, 3, 4, 5].map((n) => (
             <button
@@ -673,7 +673,7 @@ function PersonalBlock({
         className="textarea"
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
-        placeholder="تعديلاتي، بدائل جربتها، طريقة التخزين…"
+        placeholder="تعديلاتي، بدائل جربتها، طريقة التخزين"
         aria-label="ملاحظاتي على الوصفة"
         disabled={!loaded}
         rows={3}

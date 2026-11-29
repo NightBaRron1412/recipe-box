@@ -93,7 +93,7 @@ export default function SettingsClient() {
       <div className="settings-group">
         <div className="setting stack">
           <div className="setting-text">
-            <span>لا تُحسب ناقصة عند البحث بالمكونات، وتظهر في «غالبًا عندك» بقائمة التسوق.</span>
+            <span>لا تُحسب ناقصة عند البحث بالمكونات، وتظهر في «غالبًا عندك» بقائمة التسوق</span>
           </div>
           <div className="chips wrap">
             {staples.map((s) => (
@@ -114,7 +114,7 @@ export default function SettingsClient() {
               setDraft("");
             }}
           >
-            <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="أرز، بصل، ثوم…" aria-label="أضف مكونًا متوفرًا دائمًا" />
+            <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="أرز، بصل، ثوم" aria-label="أضف مكونًا متوفرًا دائمًا" />
             <button className="btn btn-secondary" type="submit" disabled={!draft.trim()}>
               أضف
             </button>
@@ -134,7 +134,7 @@ export default function SettingsClient() {
             <div className="setting">
               <div className="setting-text">
                 <b>مفعّل على هذا الجهاز</b>
-                <span>يمكنك الإضافة والتعديل والحذف. الخطة وقائمة التسوق تتزامن بين أجهزتك.</span>
+                <span>يمكنك الإضافة والتعديل والحذف. الخطة وقائمة التسوق تتزامن بين أجهزتك</span>
               </div>
               <button
                 className="btn btn-secondary btn-sm"
@@ -152,7 +152,7 @@ export default function SettingsClient() {
             <div className="setting">
               <div className="setting-text">
                 <b>إيقاف وضع التحرير</b>
-                <span>تبقى الوصفات قابلة للتصفح.</span>
+                <span>تبقى الوصفات قابلة للتصفح</span>
               </div>
               <button
                 className="btn btn-danger btn-sm"
@@ -168,7 +168,7 @@ export default function SettingsClient() {
         ) : (
           <div className="setting stack">
             <div className="setting-text">
-              <span>للإضافة والتعديل، ولمزامنة الخطة وقائمة التسوق بين أجهزتك.</span>
+              <span>للإضافة والتعديل، ولمزامنة الخطة وقائمة التسوق بين أجهزتك</span>
             </div>
             <UnlockForm compact />
           </div>
@@ -182,7 +182,7 @@ export default function SettingsClient() {
             <div className="setting">
               <div className="setting-text">
                 <b>توحيد التصنيفات</b>
-                <span>يدمج التصنيفات المتشابهة («حلى» و«حلويات»).</span>
+                <span>يدمج التصنيفات المتشابهة، مثل «حلى» و«حلويات»</span>
               </div>
               <button
                 className="btn btn-secondary btn-sm"
@@ -195,7 +195,7 @@ export default function SettingsClient() {
             <div className="setting">
               <div className="setting-text">
                 <b>تقسيم المكونات</b>
-                <span>يجمع مكونات الوصفات متعددة الأجزاء (العجينة، الصوص…).</span>
+                <span>يجمع مكونات الوصفات متعددة الأجزاء، كالعجينة والصوص</span>
               </div>
               <button
                 className="btn btn-secondary btn-sm"
@@ -208,7 +208,7 @@ export default function SettingsClient() {
             <div className="setting">
               <div className="setting-text">
                 <b>نسخة احتياطية</b>
-                <span>كل الوصفات في ملف JSON.</span>
+                <span>كل الوصفات في ملف <bdi>JSON</bdi></span>
               </div>
               <button className="btn btn-secondary btn-sm" onClick={exportBackup} disabled={!!busy}>
                 <Icon name="download" size={15} /> تصدير

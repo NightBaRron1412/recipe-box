@@ -100,7 +100,7 @@ export default function ShoppingClient() {
           className="input"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="أضف شيئًا: خبز، 1 كيلو موز…"
+          placeholder="خبز، 1 كيلو موز"
           aria-label="أضف عنصرًا للقائمة"
           enterKeyHint="done"
         />
@@ -111,7 +111,7 @@ export default function ShoppingClient() {
 
       {hydrated && rows.length === 0 ? (
         <Empty icon="basket" title="القائمة فارغة">
-          <p>أضف مكونات وصفة من صفحتها، أو أضف مكونات الأسبوع كله من الخطة.</p>
+          <p>أضف مكونات وصفة من صفحتها، أو مكونات الأسبوع كله من الخطة</p>
           <Link href="/plan" className="btn btn-secondary">
             افتح خطة الأسبوع
           </Link>
@@ -188,7 +188,7 @@ function Row({ row, onToggle, onRemove }: { row: ShoppingRow; onToggle: (r: Shop
           {from.length > 0 && <span className="shop-from">{from.join("، ")}</span>}
         </span>
       </button>
-      <button className="icon-btn sm" onClick={() => onRemove(row)} aria-label={`حذف ${row.name}`} style={{ marginTop: 6 }}>
+      <button className="icon-btn sm" onClick={() => onRemove(row)} aria-label={`حذف ${row.name}`} style={{ marginTop: 8 }}>
         <Icon name="x" size={16} />
       </button>
     </li>

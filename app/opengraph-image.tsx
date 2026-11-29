@@ -22,7 +22,7 @@ export default function OG() {
           alignItems: "center",
           justifyContent: "center",
           gap: 28,
-          background: "linear-gradient(135deg,#e8734d,#b74a29)",
+          background: "#a63d1a",
           color: "#fff",
         }}
       >

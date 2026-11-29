@@ -9,8 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: "rtl",
     start_url: "/",
     display: "standalone",
-    background_color: "#f6f1e9",
-    theme_color: "#f6f1e9",
+    background_color: "#f7f4ee",
+    theme_color: "#f7f4ee",
     shortcuts: [
       { name: "خطة الأسبوع", url: "/plan" },
       { name: "قائمة التسوق", url: "/shopping" },

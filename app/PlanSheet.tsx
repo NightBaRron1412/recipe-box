@@ -85,7 +85,7 @@ export function PlanSheet({
         </div>
       </div>
       {servings && (
-        <p className="field-hint" style={{ marginTop: 14 }}>
+        <p className="field-hint" style={{ marginTop: 16 }}>
           لـ{SERVINGS(servings)} — ستُحسب الكميات في قائمة التسوق على هذا الأساس.
         </p>
       )}

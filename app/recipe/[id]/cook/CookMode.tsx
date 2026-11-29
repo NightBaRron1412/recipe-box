@@ -180,7 +180,7 @@ export default function CookMode({ recipe, initialFactor }: { recipe: Recipe; in
           <>
             <div>
               <p className="cook-step-n">قبل أن تبدأ</p>
-              <h1 className="cook-step" style={{ fontFamily: "var(--font-display), serif", fontWeight: 700 }}>
+              <h1 className="cook-step" style={{ fontFamily: "var(--font-display), serif", fontWeight: 600 }}>
                 جهّز المكونات
               </h1>
               <p className="muted" style={{ marginTop: 8 }}>
@@ -218,7 +218,7 @@ export default function CookMode({ recipe, initialFactor }: { recipe: Recipe; in
           <div className="cook-done" style={{ gridColumn: "1 / -1" }}>
             <Icon name="hat" size={48} />
             <h2>بالهناء والشفاء</h2>
-            <p className="muted">سجّلتُ أنك طبخت «{title}» اليوم.</p>
+            <p className="muted">سُجّلت «{title}» في وجبات اليوم</p>
             {owner && (
               <div className="stars" role="radiogroup" aria-label="كيف كانت؟">
                 {[1, 2, 3, 4, 5].map((n) => (

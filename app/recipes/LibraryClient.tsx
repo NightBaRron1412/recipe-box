@@ -144,7 +144,7 @@ export default function LibraryClient({ recipes }: { recipes: RecipeLite[] }) {
 
   return (
     <div className="page">
-      <header className="page-head" style={{ paddingBottom: 6 }}>
+      <header className="page-head" style={{ paddingBottom: 8 }}>
         <div>
           <h1 className="page-title">الوصفات</h1>
         </div>
@@ -165,7 +165,7 @@ export default function LibraryClient({ recipes }: { recipes: RecipeLite[] }) {
               type="search"
               value={f.q}
               onChange={(e) => set({ q: e.target.value })}
-              placeholder="اسم، مكوّن، أو تصنيف…"
+              placeholder="اسم أو مكوّن أو تصنيف"
               aria-label="ابحث في الوصفات"
               enterKeyHint="search"
               autoComplete="off"
@@ -204,7 +204,7 @@ export default function LibraryClient({ recipes }: { recipes: RecipeLite[] }) {
         <span aria-live="polite" className="num">
           {results.length === recipes.length ? `${recipes.length} وصفة` : `${results.length} من ${recipes.length}`}
         </span>
-        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span className="sr-only">ترتيب</span>
           <select
             className="select"
@@ -227,7 +227,7 @@ export default function LibraryClient({ recipes }: { recipes: RecipeLite[] }) {
         <Empty icon="search" title={recipes.length ? "لا توجد نتائج" : "لا توجد وصفات بعد"}>
           {recipes.length ? (
             <>
-              <p>جرّب كلمة أقصر، أو اسم مكوّن بدل اسم الطبق.</p>
+              <p>جرّب كلمة أقصر، أو اسم مكوّن بدل اسم الطبق</p>
               {(activeCount > 0 || f.q) && (
                 <button className="btn btn-secondary" onClick={clear}>
                   مسح البحث والفلاتر

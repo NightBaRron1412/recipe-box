@@ -230,7 +230,7 @@ function Picker({
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="ابحث عن وصفة…"
+          placeholder="ابحث عن وصفة"
           aria-label="ابحث عن وصفة"
         />
       </div>
